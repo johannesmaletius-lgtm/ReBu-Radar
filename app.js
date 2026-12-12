@@ -874,6 +874,7 @@
           var last = j.legs[j.legs.length - 1], arr = legTime(last.destination, "arrival");
           if (!arr) return;
           if (isWalk(last)) return; // schon ein Fußweg ans Ende angehängt → nicht „bis zur Haltestelle fahren“
+          if (isDetour(j, s.p, dist(via.p, s.p))) return;
           j = { legs: j.legs.concat([{ transportation: { product: { class: 100 } }, duration: w.sec, coords: null,
             origin: { departureTimePlanned: last.destination.arrivalTimePlanned },
             destination: { arrivalTimePlanned: new Date(arr + w.sec * 1000).toISOString() } }]) };
@@ -884,6 +885,17 @@
     });
   }
 
+  // Umweg: unterwegs kommt man schon näher ans Ziel als an der gewählten Ausstiegs-Haltestelle
+  function isDetour(j, dest, dv) {
+    var bus = j.legs.filter(function (l) { return !isWalk(l); });
+    return bus.some(function (l, bi) {
+      var seq = l.stopSequence || [l.origin, l.destination];
+      return seq.some(function (st, si) {
+        if (bi === bus.length - 1 && si === seq.length - 1) return false;
+        return st.coord && dist(ll(st.coord), dest) < dv - 120;
+      });
+    });
+  }
   function legTime(pt, kind) { return parseTime(pt[kind + "TimeEstimated"]) || parseTime(pt[kind + "TimePlanned"]); }
   function isWalk(l) { var t = l.transportation || {}, c = t.product && t.product.class; return c === 99 || c === 100 || !t.number; }
   function toOption(j) {
@@ -901,11 +913,32 @@
 
   function renderOptions(opts) {
     var now = Date.now();
-    if (!opts.length) { $("dList").innerHTML = '<li class="empty">Gerade keine Verbindung gefunden.</li>'; return; }
+    // nur sinnvolle Verbindungen: nichts zeigen, was eine andere in allem schlägt (später los oder gleich, früher da, weniger laufen, weniger umsteigen)
+    opts = opts.filter(function (o) {
+      return !opts.some(function (p) {
+        if (p === o) return false;
+        var ge = p.start >= o.start && p.arr <= o.arr && p.walk <= o.walk && p.buses.length <= o.buses.length;
+        var gt = p.start > o.start || p.arr < o.arr || p.walk < o.walk || p.buses.length < o.buses.length;
+        return ge && gt;
+      });
+    });
+    if (opts.length) {
+      // zu spät, zu lang oder unnötig viel Umsteigen raus
+      var best = Math.min.apply(null, opts.map(function (o) { return o.arr; }));
+      var minDur = Math.min.apply(null, opts.map(function (o) { return o.arr - o.start; }));
+      var minBus = Math.min.apply(null, opts.map(function (o) { return o.buses.length || 9; }));
+      opts = opts.filter(function (o) {
+        return o.arr <= best + 45 * 60000 && (o.buses.length <= minBus || o.arr - o.start <= minDur * 1.4 + 5 * 60000);
+      });
+    }
+    if (!opts.length) {
+      $("dList").innerHTML = '<li class="empty">' + (viaStop ? "Über " + esc(viaStop.name) + " gibt es gerade keine sinnvolle Verbindung – direkt ist besser." : "Gerade keine Verbindung gefunden.") + "</li>";
+      return;
+    }
     var withBus = opts.filter(function (o) { return o.buses.length; });
     var pool = withBus.length ? withBus : opts;
     var fastest = pool.slice().sort(function (a, b) { return a.arr - b.arr || a.walk - b.walk; })[0];
-    var wait = pool.filter(function (o) { return o.start > fastest.start + 60000 && o !== fastest; })
+    var wait = pool.filter(function (o) { return o.start > fastest.start + 60000 && o !== fastest && o.buses.length <= fastest.buses.length && o.arr <= fastest.arr + 6 * 60000; })
       .sort(function (a, b) { return a.arr - b.arr || a.start - b.start; })[0];
     var inside = pool.filter(function (o) { return o.arr <= fastest.arr + 30 * 60000; })
       .sort(function (a, b) { return a.walk - b.walk || a.arr - b.arr; })[0];
