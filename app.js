@@ -69,6 +69,14 @@
   }
   var ll = function (c) { return [c[1], c[0]]; };            // EFA [lat, lon] → [lon, lat]
 
+  /* ---------- Lieblingslinien ---------- */
+  var LINES = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18",
+    "21/24", "23", "26/27", "28", "30", "31", "32", "34", "38", "41", "42", "A", "N3"];
+  var favs = null;
+  try { favs = JSON.parse(localStorage.getItem("rebu.favs")); } catch (e) {}
+  function isFav(l) { return !favs || !favs.length || favs.indexOf(l) >= 0; }
+  function hasFavs() { return !!(favs && favs.length); }
+
   /* ---------- Fahrten ---------- */
   var trips = {};                 // key → trip
   function tripKey(t, dt) { return t.id + "|" + t.properties.tripCode + "|" + dt.date; }
@@ -223,7 +231,7 @@
   /* Busgröße folgt dem Zoom (12 m Bus, leicht übertrieben, damit man ihn gut sieht) */
   function busSize() {
     var mpp = 40075016 * Math.cos(map.getCenter().lat * Math.PI / 180) / (512 * Math.pow(2, map.getZoom()));
-    var L = Math.max(46, Math.min(140, 12 / mpp * 3.2));
+    var L = Math.max(30, Math.min(64, 12 / mpp * 1.7));
     document.documentElement.style.setProperty("--busL", L.toFixed(1) + "px");
     
   }
@@ -360,7 +368,8 @@
       // pro Linie und Ziel höchstens 2
       all = all.filter(function (x) { var k = x.line + x.dest; perDir[k] = (perDir[k] || 0) + 1; return perDir[k] <= 2; });
       if (okCount === 0) { nearState = "err"; if (!nearList.length) renderNear(); nearTimer = setTimeout(loadNear, 10000); return; }
-      nearList = all.slice(0, 14);
+      var mine = all.filter(function (x) { return isFav(x.line); }), other = all.filter(function (x) { return !isFav(x.line); });
+      nearList = hasFavs() ? mine.slice(0, 10).concat(other.slice(0, 6)) : all.slice(0, 14);
       nearState = "ok";
       renderNear();
       nearTimer = setTimeout(loadNear, 30000);
@@ -388,11 +397,17 @@
         nearState === "err" ? "RVV-Daten gerade nicht erreichbar – neuer Versuch läuft …" : "Gerade keine Busabfahrten.") + "</li>";
       return;
     }
-    var now = Date.now();
+    var now = Date.now(), split = false, anyFav = false;
     $("deps").innerHTML = nearList.map(function (x, i) {
+      var head = "";
+      if (hasFavs()) {
+        if (i === 0) head = '<li class="sec">' + (isFav(x.line) ? "Deine Linien" : "Deine Linien fahren hier gerade nicht") + "</li>";
+        if (isFav(x.line)) anyFav = true;
+        if (!isFav(x.line) && !split) { split = true; if (anyFav) head += '<li class="sec">Andere Linien</li>'; }
+      }
       var left = x.real - now, late = Math.round((x.real - x.plan) / 60000);
       var w = x.walk ? " · " + Math.max(1, Math.round(x.walk / WALK)) + " Min zu Fuß" : "";
-      return '<li data-i="' + i + '"><span class="badge">' + esc(x.line) + '</span><div class="d"><b>' + esc(x.dest) + '</b><span>' + esc(x.stopName) + w +
+      return head + '<li data-i="' + i + '"' + (hasFavs() && !isFav(x.line) ? ' class="other"' : "") + '><span class="badge">' + esc(x.line) + '</span><div class="d"><b>' + esc(x.dest) + '</b><span>' + esc(x.stopName) + w +
         " · " + hm(new Date(x.plan)) + (x.rt ? "" : " · Plan") + '</span></div><div class="m num' + (left < 120000 ? " now" : "") + '">' + minsHtml(left) +
         (late > 0 ? '<span class="late">+' + late + ' Min</span>' : "") + "</div></li>";
     }).join("");
@@ -510,7 +525,8 @@
   $("btnBack").onclick = function () { setMode(lastList); };
 
   /* ---------- Alle Busse ---------- */
-  var allTimer = null, hidden = {};
+  var allTimer = null, hidden = {}, freshLines = {};
+  function isHidden(l) { return hidden[l] !== undefined ? hidden[l] : (hasFavs() && favs.indexOf(l) < 0); }
   function loadAll() {
     clearTimeout(allTimer);
     var since = efaDT(new Date(Date.now() - 12 * 60000)), now = Date.now();
@@ -520,6 +536,7 @@
       }).then(function (d) { return d.stopEvents || []; }).catch(function () { return []; });
     })).then(function (lists) {
       var fresh = {};
+      freshLines = {};
       [].concat.apply([], lists).forEach(function (e) {
         var t = e.transportation; if (!t || !BUS_CLASSES[t.product.class]) return;
         var plan = parseTime(e.departureTimePlanned), real = parseTime(e.departureTimeEstimated) || plan;
@@ -527,6 +544,7 @@
         var dt = efaDT(new Date(plan)), key = tripKey(t, dt);
         if (fresh[key]) return;
         fresh[key] = 1;
+        freshLines[t.number] = (freshLines[t.number] || 0) + 1;
         if (!trips[key]) trips[key] = { key: key, line: t.number, lineId: t.id, tripCode: t.properties.tripCode, dest: cleanDest(t.destination && t.destination.name),
           refStop: (e.location.parent && e.location.parent.id) || id0(e), refDT: dt };
       });
@@ -534,8 +552,9 @@
       var jobs = Object.keys(trips).filter(function (k) {
         var tr = trips[k];
         if (tr.fetched && tr.end < now - 2 * 60000) return false;
+        if (isHidden(tr.line) && (!follow || follow.trip !== tr)) return false;
         return (fresh[k] || active(tr, now)) && (!tr.fetched || now - tr.fetched > 60000) && !tr.loading;
-      }).map(function (k) {
+      }).sort(function (x, y) { return (isFav(trips[x].line) ? 0 : 1) - (isFav(trips[y].line) ? 0 : 1); }).map(function (k) {
         var tr = trips[k]; tr.loading = true;
         return loadTrip(tr).catch(function () { tr.fetched = Date.now(); tr.failed = true; }).then(function () { tr.loading = false; });
       });
@@ -552,17 +571,21 @@
 
   function renderLines(vis) {
     var by = {};
+    Object.keys(freshLines).forEach(function (l) { by[l] = 0; });
     vis.forEach(function (tr) { by[tr.line] = (by[tr.line] || 0) + 1; });
-    var ls = Object.keys(by).sort(function (a, b) { return (parseInt(a, 10) || 999) - (parseInt(b, 10) || 999) || a.localeCompare(b); });
-    $("allCount").innerHTML = vis.length + ' <span style="font-weight:300">Busse</span>';
+    var ls = Object.keys(by).sort(function (a, b) { return (isFav(b) ? 1 : 0) - (isFav(a) ? 1 : 0) || (parseInt(a, 10) || 999) - (parseInt(b, 10) || 999) || a.localeCompare(b); });
+    var shown = vis.filter(function (tr) { return !isHidden(tr.line); }).length;
+    $("allCount").innerHTML = shown + ' <span style="font-weight:300">' + (shown === 1 ? "Bus" : "Busse") + "</span>";
+    $("allSub").textContent = hasFavs() ? "Deine Linien zuerst · weitere Linien zum Einblenden antippen" : "Busse zwischen Uniklinikum und Stadtamhof";
     var h = ls.map(function (l) {
-      return '<button class="chip' + (hidden[l] ? " off" : "") + '" data-l="' + esc(l) + '"><span class="badge">' + esc(l) + "</span>" + by[l] + "</button>";
+      return '<button class="chip' + (isHidden(l) ? " off" : "") + (hasFavs() && favs.indexOf(l) >= 0 ? " fav" : "") + '" data-l="' + esc(l) + '"><span class="badge">' + esc(l) + "</span>" + (isHidden(l) ? "" : by[l] || "…") + "</button>";
     }).join("");
     if ($("lines").innerHTML !== h) $("lines").innerHTML = h;
   }
   $("lines").onclick = function (e) {
     var b = e.target.closest("[data-l]"); if (!b) return;
-    var l = b.getAttribute("data-l"); hidden[l] = !hidden[l];
+    var l = b.getAttribute("data-l"); hidden[l] = !isHidden(l);
+    if (!hidden[l]) loadAll();
   };
 
   /* ---------- Busmarker ---------- */
@@ -570,7 +593,7 @@
     var m = markers[tr.key];
     if (!m) {
       var el = document.createElement("div"); el.className = "bus";
-      el.innerHTML = '<span class="dir"><svg class="bt" viewBox="0 0 64 240"><use href="#busTop"/></svg></span><span class="pill">' + esc(tr.line) + "</span>";
+      el.innerHTML = '<span class="dir"><svg class="bt" viewBox="0 0 64 240"><use href="#busTop"/></svg></span><span class="pill' + (String(tr.line).length > 2 ? " long" : "") + '">' + esc(tr.line) + "</span>";
       el.onclick = function (ev) {
         ev.stopPropagation();
         var s0 = tr.stops, pos = locate(tr, Date.now());
@@ -603,7 +626,7 @@
       if (pos.state === "wait" && !isSel && tr.start - now > 4 * 60000) return;
       if (!isSel && !inBounds(pos.p)) return;
       if (mode === "all") vis.push(tr);
-      if (mode === "all" && hidden[tr.line]) return;
+      if (mode === "all" && isHidden(tr.line)) return;
       want[k] = 1;
       var m = markerFor(tr);
       m.mk.setLngLat(pos.p);
@@ -653,6 +676,34 @@
     if (document.hidden) return;
     if (mode === "near") loadNear(); else if (mode === "all") loadAll(); else refreshTrack();
   });
+
+  /* ---------- Linien auswählen (beim ersten Start, später über „Linien“) ---------- */
+  function openPicker() {
+    var sel = {};
+    (favs || []).forEach(function (l) { sel[l] = 1; });
+    function draw() {
+      $("pickLines").innerHTML = LINES.map(function (l) {
+        return '<button class="pk' + (sel[l] ? " on" : "") + '" data-l="' + esc(l) + '">' + esc(l) + "</button>";
+      }).join("");
+      var n = Object.keys(sel).length;
+      $("pickGo").textContent = n ? n + (n === 1 ? " Linie" : " Linien") + " übernehmen" : "Alle Linien zeigen";
+    }
+    $("pickLines").onclick = function (e) {
+      var b = e.target.closest("[data-l]"); if (!b) return;
+      var l = b.getAttribute("data-l"); if (sel[l]) delete sel[l]; else sel[l] = 1; draw();
+    };
+    $("pickGo").onclick = function () {
+      favs = LINES.filter(function (l) { return sel[l]; });
+      localStorage.setItem("rebu.favs", JSON.stringify(favs));
+      hidden = {};
+      $("picker").classList.add("hidden");
+      nearList = []; if (mode === "near") loadNear(); else if (mode === "all") loadAll();
+    };
+    draw();
+    $("picker").classList.remove("hidden");
+  }
+  $("btnLines").onclick = openPicker;
+  if (favs === null) openPicker();
 
   requestAnimationFrame(frame);
   startGeo();

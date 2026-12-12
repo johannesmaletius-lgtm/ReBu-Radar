@@ -25,43 +25,17 @@
     <linearGradient id="bBody" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#173d22"/><stop offset=".18" stop-color="#1f5130"/><stop offset=".82" stop-color="#1f5130"/><stop offset="1" stop-color="#143520"/></linearGradient>
     <linearGradient id="bAc" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#d9d7d0"/><stop offset=".5" stop-color="#f3f2ec"/><stop offset="1" stop-color="#d4d2ca"/></linearGradient>
     <symbol id="busTop" viewBox="0 0 64 240">
-      <!-- Spiegel -->
-      <path d="M10 14 L3 8 M54 14 L61 8" stroke="#111" stroke-width="2" fill="none"/>
-      <rect x="0" y="3" width="6" height="9" rx="2" fill="#1a1a1a"/><rect x="58" y="3" width="6" height="9" rx="2" fill="#1a1a1a"/>
-      <!-- Karosserie -->
-      <rect x="7" y="6" width="50" height="230" rx="11" fill="#0f2a17"/>
-      <rect x="8.5" y="7" width="47" height="228" rx="10" fill="url(#bBody)"/>
-      <!-- Seitenfenster-Kanten -->
-      <rect x="8.5" y="34" width="3" height="190" fill="#0b1a10" opacity=".8"/><rect x="52.5" y="34" width="3" height="190" fill="#0b1a10" opacity=".8"/>
-      <g fill="#f0a020"><circle cx="10" cy="60" r="1"/><circle cx="10" cy="120" r="1"/><circle cx="10" cy="180" r="1"/><circle cx="54" cy="60" r="1"/><circle cx="54" cy="120" r="1"/><circle cx="54" cy="180" r="1"/></g>
-      <!-- Frontscheibe -->
-      <path d="M11 16 Q32 4 53 16 L53 34 Q32 30 11 34 Z" fill="url(#bGlass)"/>
-      <path d="M16 15 Q28 9 38 10" stroke="#fff" stroke-opacity=".25" stroke-width="1.2" fill="none"/>
-      <path d="M30 31 L27 22 M34 31 L37 22" stroke="#050806" stroke-width="1"/>
-      <!-- Dachlinien -->
-      <g stroke="#0d2414" stroke-width=".7" opacity=".9"><path d="M12 44 H52 M12 92 H52 M12 152 H52 M12 196 H52"/></g>
-      <!-- Zierstreifen -->
-      <path class="sw" fill="#7cc445" d="M12 40 C14 60 30 74 52 86 L52 82 C34 72 20 58 15 40 Z"/>
-      <path class="sw" fill="#7cc445" d="M52 168 C50 188 38 204 16 222 L13 222 C34 206 46 190 49 168 Z"/>
-      <path class="sw" fill="#7cc445" d="M12 176 C14 194 22 208 30 218 L27 218 C20 208 13 196 11 180 Z" opacity=".7"/>
-      <!-- Dachluken -->
-      <rect x="22" y="52" width="20" height="18" rx="3" fill="#1b1b1b" stroke="#000" stroke-width=".8"/>
-      <rect x="22" y="164" width="20" height="18" rx="3" fill="#1b1b1b" stroke="#000" stroke-width=".8"/>
-      <circle cx="18" cy="80" r="2.2" fill="#e8e8e2"/>
-      <!-- Klimaanlage -->
-      <rect x="15" y="96" width="34" height="56" rx="7" fill="url(#bAc)" stroke="#9c9a92" stroke-width=".8"/>
-      <g stroke="#8d8b83" stroke-width=".6"><path d="M18 100 H46 M18 102 H46 M18 104 H46 M18 144 H46 M18 146 H46 M18 148 H46"/></g>
-      <g fill="#2a2a2a" stroke="#555" stroke-width=".6">
-        <circle cx="25" cy="115" r="5.6"/><circle cx="39" cy="115" r="5.6"/><circle cx="25" cy="133" r="5.6"/><circle cx="39" cy="133" r="5.6"/>
-      </g>
-      <g fill="#777"><circle cx="25" cy="115" r="1.4"/><circle cx="39" cy="115" r="1.4"/><circle cx="25" cy="133" r="1.4"/><circle cx="39" cy="133" r="1.4"/></g>
-      <!-- Motorgitter hinten -->
-      <rect x="18" y="200" width="28" height="22" rx="2" fill="#163a20" stroke="#0a1f10" stroke-width=".8"/>
-      <g stroke="#06140a" stroke-width="1.2"><path d="M21 204 H31 M21 207 H31 M21 210 H31 M21 213 H31 M21 216 H31 M21 219 H31 M34 204 H43 M34 207 H43 M34 210 H43 M34 213 H43 M34 216 H43 M34 219 H43"/></g>
-      <path d="M46 190 l3 -2 l3 2" stroke="#111" stroke-width="1.4" fill="none"/>
-      <!-- Heck -->
-      <path d="M10 226 Q32 238 54 226 L54 231 Q32 241 10 231 Z" fill="#101010"/>
-      <rect x="8" y="222" width="3" height="10" rx="1.5" fill="#e0302a"/><rect x="53" y="222" width="3" height="10" rx="1.5" fill="#e0302a"/>
+      <path d="M10 16 L3 10 M54 16 L61 10" stroke="#0b0b0a" stroke-width="3" fill="none"/>
+      <rect x="6" y="6" width="52" height="230" rx="12" fill="#0b0b0a"/>
+      <rect x="9" y="8" width="46" height="226" rx="10" fill="#efede6"/>
+      <path d="M11 18 Q32 6 53 18 L53 36 Q32 32 11 36 Z" fill="#0b0b0a"/>
+      <rect x="9" y="40" width="3" height="182" fill="#1d4a2b"/><rect x="52" y="40" width="3" height="182" fill="#1d4a2b"/>
+      <path d="M12 52 C22 60 40 64 52 66 L52 72 C38 70 22 66 12 58 Z" fill="#1d4a2b"/>
+      <path d="M12 186 C24 182 40 184 52 192 L52 198 C40 190 24 188 12 192 Z" fill="#1d4a2b"/>
+      <rect x="22" y="80" width="20" height="12" rx="2.5" fill="none" stroke="#0b0b0a" stroke-width="1.6"/>
+      <rect x="22" y="150" width="20" height="12" rx="2.5" fill="none" stroke="#0b0b0a" stroke-width="1.6"/>
+      <g stroke="#0b0b0a" stroke-width="1.6"><path d="M20 206 H44 M20 211 H44 M20 216 H44"/></g>
+      <path d="M11 228 Q32 238 53 228" stroke="#0b0b0a" stroke-width="3" fill="none"/>
     </symbol>
   </defs>
 </svg>
@@ -71,7 +45,7 @@
 
 <header class="top">
   <div class="brand"><b>ReBu Radar</b><span>Regensburg · RVV live</span></div>
-  <div class="clock mono" id="clock">--:--</div>
+  <div class="tr"><div class="clock mono" id="clock">--:--</div><button class="mini mono" id="btnLines">Linien</button></div>
 </header>
 
 <div class="fab">
@@ -120,6 +94,17 @@
     <p class="sub mono" id="tInfo">–</p>
     <div class="walk mono" id="tWalk"></div>
     <ol class="seq" id="tSeq"></ol>
+  </div>
+</section>
+
+<!-- Linien auswählen -->
+<section class="picker hidden" id="picker">
+  <div class="pbox">
+    <p class="kick mono">Willkommen</p>
+    <h2>Welche Linien fährst du?</h2>
+    <p class="sub mono">Deine Linien laden zuerst und stehen oben. Die anderen kannst du jederzeit einblenden.</p>
+    <div class="pk-grid" id="pickLines"></div>
+    <button class="go" id="pickGo">Alle Linien zeigen</button>
   </div>
 </section>
 
