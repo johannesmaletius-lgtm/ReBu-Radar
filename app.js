@@ -673,12 +673,12 @@
 
   function drawBuses(now) {
     var vis = [], want = {}, placed = [];
-    var sel = follow && follow.trip;
+    var sel = follow && follow.trip, far = map.getZoom() < 12.6;   // weit rausgezoomt: Busse ausblenden (außer dem verfolgten)
     Object.keys(trips).forEach(function (k) {
       var tr = trips[k];
       if (!tr.stops) return;
       var isSel = tr === sel && mode === "track";
-      if (!isSel && (mode === "track" || isHidden(tr.line))) return;
+      if (!isSel && (far || mode === "track" || isHidden(tr.line))) return;
       var pos = locate(tr, now);
       if (!pos || pos.state === "done") return;
       if (pos.state === "wait" && !isSel && tr.start - now > 4 * 60000) return;
@@ -694,7 +694,7 @@
     });
 
     Object.keys(markers).forEach(function (k) { if (!want[k]) { markers[k].mk.remove(); delete markers[k]; } });
-    var lv = vis.length + (vis.length === 1 ? " Bus" : " Busse") + (hasFavs() ? " deiner Linien" : "") + " gerade live auf der Karte";
+    var lv = far && !vis.length ? "Reinzoomen, um die Busse zu sehen" : vis.length + (vis.length === 1 ? " Bus" : " Busse") + (hasFavs() ? " deiner Linien" : "") + " gerade live auf der Karte";
     if ($("liveSub").textContent !== lv) $("liveSub").textContent = lv;
   }
 

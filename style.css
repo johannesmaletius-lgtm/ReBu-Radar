@@ -304,3 +304,5 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .copy.open span { display: block; }
 .copy a { color: var(--mute); }
 @media (min-width: 900px) { .copy { left: auto; right: 80px; bottom: 16px; } }
+.maplibregl-marker.bus { animation: busIn .45s ease both; }
+@keyframes busIn { from { opacity: 0; } }
