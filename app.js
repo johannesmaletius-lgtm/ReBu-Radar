@@ -177,6 +177,14 @@
     return { p: [p[lo][0] + (p[hi][0] - p[lo][0]) * f, p[lo][1] + (p[hi][1] - p[lo][1]) * f], b: bearing(p[lo], p[hi]) };
   }
 
+  function subPath(trip, d0, d1) {
+    if (!trip.path || d1 <= d0) return [];
+    var out = [pointAt(trip, d0).p], c = trip.cum;
+    for (var i = 0; i < c.length; i++) if (c[i] > d0 && c[i] < d1) out.push(trip.path[i]);
+    out.push(pointAt(trip, d1).p);
+    return out;
+  }
+
   /* Wo ist der Bus zum Zeitpunkt t? */
   function locate(trip, t) {
     var s = trip.stops;
@@ -265,6 +273,17 @@
     map.addLayer({ id: "stops", type: "circle", source: "stops", paint: {
       "circle-radius": ["interpolate", ["linear"], ["zoom"], 13, 1.4, 16, 3.5], "circle-color": "#0b0b0a",
       "circle-stroke-color": "rgba(242,239,230,.55)", "circle-stroke-width": 1 } });
+    map.addSource("walk", { type: "geojson", data: fc([]) });
+    map.addSource("ride", { type: "geojson", data: fc([]) });
+    map.addSource("approach", { type: "geojson", data: fc([]) });
+    map.addLayer({ id: "ride", type: "line", source: "ride", layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": "rgba(242,239,230,.55)", "line-width": 3 } });
+    map.addLayer({ id: "walk", type: "line", source: "walk", layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": "#f2efe6", "line-width": 2.2, "line-dasharray": [0.2, 1.8] } });
+    map.addLayer({ id: "approach-glow", type: "line", source: "approach", layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": "#d4ff3a", "line-width": 12, "line-blur": 10, "line-opacity": .35 } });
+    map.addLayer({ id: "approach", type: "line", source: "approach", layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": "#d4ff3a", "line-width": 3.5 } });
     map.addLayer({ id: "route-stops", type: "circle", source: "routeStops", paint: {
       "circle-radius": 4, "circle-color": "#0b0b0a", "circle-stroke-color": "#d4ff3a", "circle-stroke-width": 1.6 } });
 
@@ -457,7 +476,8 @@
     var trip = trips[x.key] || (trips[x.key] = { key: x.key, line: x.line, lineId: x.lineId, tripCode: x.tripCode, dest: x.dest, refStop: x.stopId, refDT: x.refDT });
     follow = { trip: trip, dep: x, fitted: false };
     setMode("track");
-    $("tLine").textContent = x.line; $("tDest").textContent = x.dest; $("tFrom").textContent = "ab " + x.stopName + " · " + hm(new Date(x.plan));
+    $("tLine").textContent = x.line; $("tDest").textContent = x.dest;
+    $("tFrom").textContent = "ab " + x.stopName + " " + hm(new Date(x.real || x.plan)) + (x.exitName ? " → bis " + x.exitName + (x.exitT ? " " + hm(new Date(x.exitT)) : "") : "");
     $("tEta").textContent = "…"; $("tUnit").textContent = ""; $("tInfo").textContent = "Fahrtverlauf wird geladen …"; $("tSeq").innerHTML = ""; $("tWalk").textContent = "";
     refreshTrack();
   }
@@ -486,18 +506,29 @@
     if (me) pts.push([me.lon, me.lat]);
     var b = pts.reduce(function (b, p) { return [[Math.min(b[0][0], p[0]), Math.min(b[0][1], p[1])], [Math.max(b[1][0], p[0]), Math.max(b[1][1], p[1])]]; }, [pts[0], pts[0]]);
     var wide = window.innerWidth >= 900;
-    map.fitBounds(b, { padding: wide ? { top: 120, bottom: 80, left: 460, right: 80 } : { top: 110, bottom: window.innerHeight * 0.5 + 30, left: 50, right: 50 }, maxZoom: 16.5, duration: 1000 });
+    map.fitBounds(b, { padding: wide ? { top: 120, bottom: 80, left: 460, right: 80 } : { top: 190, bottom: window.innerHeight * 0.5 + 30, left: 50, right: 50 }, maxZoom: 16.5, duration: 1000 });
+  }
+  function exitIndex(trip) {
+    var id = follow && follow.dep.exitId, mi = myStopIndex(trip);
+    if (id) for (var i = mi + 1; i < trip.stops.length; i++) if (trip.stops[i].id === id) return i;
+    return -1;
   }
   function drawRoute(trip) {
     mapReady.then(function () {
-      map.getSource("routeStops").setData(fc(trip.stops.map(function (s) {
+      if (!follow || follow.trip !== trip) return;
+      var mi = myStopIndex(trip), ei = exitIndex(trip);
+      var shown = trip.stops.filter(function (s, i) { return i === mi || i === ei; });
+      map.getSource("routeStops").setData(fc(shown.map(function (s) {
         return { type: "Feature", properties: { name: s.name }, geometry: { type: "Point", coordinates: s.p } };
       })));
+      map.getSource("ride").setData(fc(ei > mi ? [line(subPath(trip, trip.stops[mi].d, trip.stops[ei].d))] : []));
+      var j = follow.dep.journey;
+      map.getSource("walk").setData(fc(j ? j.walks.filter(function (w) { return w.length > 1; }).map(line) : []));
     });
   }
   function clearRoute() {
     mapReady.then(function () {
-      map.getSource("routeStops").setData(fc([]));
+      ["routeStops", "ride", "walk", "approach"].forEach(function (id) { map.getSource(id).setData(fc([])); });
     });
   }
 
@@ -522,14 +553,26 @@
       var n = mi - seg - 1, mdist = Math.max(0, my.d - pos.d);
       info = (n <= 0 ? "Nächster Halt: " + my.name : "Noch " + n + " Halt" + (n === 1 ? "" : "e") + " bis " + my.name) + " · " + (mdist > 950 ? (mdist / 1000).toFixed(1) + " km" : Math.round(mdist / 10) * 10 + " m") + " entfernt";
     }
+    // Weg, den der Bus noch bis zu dir fährt
+    var ap = map.getSource("approach");
+    if (ap) {
+      var d0 = pos ? pos.d : trip.stops[0].d;
+      ap.setData(fc(!passed && my.d > d0 ? [line(subPath(trip, d0, my.d))] : []));
+    }
+    var mk = markers[trip.key];
+    if (mk) {
+      var lbl = passed ? "" : left < 60000 ? "gleich da" : Math.round(left / 60000) + " Min";
+      if (mk.eta.textContent !== lbl) mk.eta.textContent = lbl;
+    }
     var late = Math.round((my.t - my.plan) / 60000);
     info += trip.rt ? (late > 0 ? " · +" + late + " Min Verspätung" : " · pünktlich") : " · nach Fahrplan";
     $("tInfo").textContent = info;
 
     // Fußweg
     var w = $("tWalk");
-    if (me && !passed && inBounds([me.lon, me.lat], 0.01)) {
-      var wm = Math.max(1, Math.round(dist([me.lon, me.lat], my.p) / WALK)), go = Math.floor((left - wm * 60000) / 60000);
+    var jw = follow.dep.journey && follow.dep.journey.walkToStop;
+    if (!passed && (jw != null || (me && inBounds([me.lon, me.lat], 0.01)))) {
+      var wm = jw != null ? Math.max(1, Math.round(jw / 60)) : Math.max(1, Math.round(dist([me.lon, me.lat], my.p) / WALK)), go = Math.floor((left - wm * 60000) / 60000);
       w.textContent = wm + " Min zu Fuß · " + (go <= 0 ? "jetzt losgehen" : "losgehen in " + go + " Min");
       w.className = "walk mono" + (go <= 1 ? " go" : "");
     } else w.textContent = "";
@@ -603,7 +646,7 @@
     var m = markers[tr.key];
     if (!m) {
       var el = document.createElement("div"); el.className = "bus";
-      el.innerHTML = '<span class="dir"><svg class="bt" viewBox="0 0 64 240"><use href="#busTop"/></svg></span><span class="pill' + (String(tr.line).length > 2 ? " long" : "") + '">' + esc(tr.line) + "</span>";
+      el.innerHTML = '<span class="etal"></span><span class="dir"><svg class="bt" viewBox="0 0 64 240"><use href="#busTop"/></svg></span><span class="pill' + (String(tr.line).length > 2 ? " long" : "") + '">' + esc(tr.line) + "</span>";
       el.onclick = function (ev) {
         ev.stopPropagation();
         var s0 = tr.stops, pos = locate(tr, Date.now());
@@ -617,7 +660,7 @@
         startTrack({ key: tr.key, line: tr.line, lineId: tr.lineId, tripCode: tr.tripCode, dest: tr.dest, stopId: st.id, stopName: st.name, stopP: st.p,
           plan: st.plan, real: st.t, refDT: tr.refDT, walk: me ? dist(st.p, [me.lon, me.lat]) : 0 });
       };
-      m = markers[tr.key] = { mk: new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([0, 0]).addTo(map), el: el, dir: el.firstChild, cls: "" };
+      m = markers[tr.key] = { mk: new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([0, 0]).addTo(map), el: el, eta: el.firstChild, dir: el.children[1], cls: "" };
     }
     return m;
   }
@@ -629,7 +672,7 @@
       var tr = trips[k];
       if (!tr.stops) return;
       var isSel = tr === sel && mode === "track";
-      if (!isSel && isHidden(tr.line)) return;
+      if (!isSel && (mode === "track" || isHidden(tr.line))) return;
       var pos = locate(tr, now);
       if (!pos || pos.state === "done") return;
       if (pos.state === "wait" && !isSel && tr.start - now > 4 * 60000) return;
@@ -639,7 +682,7 @@
       var m = markerFor(tr);
       m.mk.setLngLat(pos.p);
       m.dir.style.transform = "rotate(" + pos.b + "deg)";
-      var cls = "bus" + (pos.state === "wait" ? " wait" : "") + (isSel ? " sel" : mode === "track" ? " dim" : "");
+      var cls = "bus" + (pos.state === "wait" ? " wait" : "") + (isSel ? " sel" : "");
       if (cls !== m.cls) { m.el.className = cls; m.cls = cls; }
       placed.push({ m: m, p: pos.p, fixed: isSel });
     });
@@ -656,7 +699,7 @@
     $("vNear").classList.toggle("hidden", m !== "near");
     $("vDest").classList.toggle("hidden", m !== "dest");
     $("vTrack").classList.toggle("hidden", m !== "track");
-    $("sheet").classList.remove("tall");
+    $("sheet").classList.remove("tall"); $("sheet").scrollTop = 0;
     if (m !== "track") {
       lastList = m;
       follow = null; clearTimeout(trackTimer); clearRoute(); lastSeqHtml = "";
@@ -769,98 +812,92 @@
     setMode("dest");
     $("dName").textContent = s.name;
     var f = from();
-    $("dSub").textContent = "Fahrzeit " + f.label + " mit dem nächsten Bus";
-    $("dList").innerHTML = '<li class="empty">Suche Haltestellen und Verbindungen …</li>';
-    // Ziel kurz markieren
+    $("dSub").textContent = "Verbindungen " + f.label;
+    $("dList").innerHTML = '<li class="empty">Suche Verbindungen …</li>';
     var el = document.createElement("div"); el.className = "target"; el.innerHTML = "<i></i><i></i><b></b>";
     destMarker = new maplibregl.Marker({ element: el }).setLngLat(s.p).addTo(map);
     var b = [[Math.min(f.lon, s.p[0]), Math.min(f.lat, s.p[1])], [Math.max(f.lon, s.p[0]), Math.max(f.lat, s.p[1])]];
-    map.fitBounds(b, { padding: { top: 150, bottom: window.innerHeight * 0.36 + 40, left: 60, right: 60 }, maxZoom: 15.5, duration: 1000 });
+    map.fitBounds(b, { padding: { top: 170, bottom: window.innerHeight * 0.36 + 40, left: 60, right: 60 }, maxZoom: 15.5, duration: 1000 });
 
-    // Haltestellen im Umkreis des Ziels: eigene Liste + RVV-Umkreissuche (die liefert nicht immer alle)
-    var local = window.STOPS.map(function (x) { var p = [x[2], x[3]]; return { id: "de:09362:" + x[0], name: x[1], p: p, dist: dist(s.p, p) }; })
-      .filter(function (x) { return x.dist < 750; });
-    efa("XML_COORD_REQUEST", { coord: s.p[0] + ":" + s.p[1] + ":WGS84[dd.ddddd]", inclFilter: 1, type_1: "STOP", radius_1: 750 }).then(function (d) {
-      return (d.locations || []).filter(function (l) { return (l.productClasses || []).some(function (c) { return BUS_CLASSES[c]; }); })
-        .map(function (l) { return { id: l.id, name: l.name, p: ll(l.coord), dist: dist(s.p, ll(l.coord)) }; });
-    }).catch(function () { return []; }).then(function (remote) {
-      var seen = {};
-      return remote.concat(local).filter(function (x) { if (seen[x.id]) return false; seen[x.id] = 1; return true; });
-    }).then(function (stops) {
+    var base = { type_origin: "coord", name_origin: f.lon.toFixed(5) + ":" + f.lat.toFixed(5) + ":WGS84[dd.ddddd]", useRealtime: 1 };
+    if (s.stopId) { base.type_destination = "stop"; base.name_destination = s.stopId; }
+    else { base.type_destination = "coord"; base.name_destination = s.p[0].toFixed(5) + ":" + s.p[1].toFixed(5) + ":WGS84[dd.ddddd]"; }
+    function ask(extra) {
+      var p = {}; Object.keys(base).forEach(function (k) { p[k] = base[k]; }); Object.keys(extra).forEach(function (k) { p[k] = extra[k]; });
+      return limited(function () { return efa("XML_TRIP_REQUEST2", p); }, true).then(function (d) { return d.journeys || []; }).catch(function () { return []; });
+    }
+    // normal + „langsam gehen“ (bevorzugt Verbindungen mit wenig Laufen) für die Inside-Option
+    Promise.all([ask({ calcNumberOfTrips: 6 }), ask({ calcNumberOfTrips: 4, changeSpeed: "slow" })]).then(function (r) {
       if (my !== destSeq) return;
-      stops.sort(function (a, b) { return a.dist - b.dist; });
-      if (s.stopId) { stops = stops.filter(function (x) { return x.id !== s.stopId; }); stops.unshift({ id: s.stopId, name: s.name, p: s.p, dist: 0 }); }
-      stops = stops.slice(0, 4);
-      if (!stops.length) { $("dList").innerHTML = '<li class="empty">Keine Bushaltestelle in der Nähe gefunden.</li>'; return; }
-      var rows = stops.map(function (st) { return { st: st, j: null, done: false }; });
-      renderDest(rows);
-      rows.forEach(function (r) {
-        limited(function () {
-          return efa("XML_TRIP_REQUEST2", { type_origin: "coord", name_origin: f.lon.toFixed(5) + ":" + f.lat.toFixed(5) + ":WGS84[dd.ddddd]",
-            type_destination: "stop", name_destination: r.st.id, calcNumberOfTrips: 3, useRealtime: 1 });
-        }, true).then(function (d) {
-          r.j = bestJourney(d.journeys || []);
-        }).catch(function () {}).then(function () { r.done = true; if (my === destSeq) renderDest(rows); });
-      });
+      var seen = {}, opts = [];
+      r[0].concat(r[1]).forEach(function (j) { var o = toOption(j); if (o && !seen[o.key]) { seen[o.key] = 1; opts.push(o); } });
+      renderOptions(opts);
     });
   }
 
   function legTime(pt, kind) { return parseTime(pt[kind + "TimeEstimated"]) || parseTime(pt[kind + "TimePlanned"]); }
-  function bestJourney(js) {
-    var best = null;
-    js.forEach(function (j) {
-      var legs = j.legs || []; if (!legs.length) return;
-      var arr = legTime(legs[legs.length - 1].destination, "arrival");
-      if (!arr || arr < Date.now()) return;
-      // nur Verbindungen, die man noch schafft
-      var start = legTime(legs[0].origin, "departure");
-      if (start && start < Date.now() - 60000) return;
-      var bus = null, walk = 0;
-      legs.forEach(function (l) {
-        var t = l.transportation || {}, cls = t.product && t.product.class;
-        if (cls === 99 || cls === 100 || !t.number) walk += l.duration || 0;
-        else if (!bus) bus = l;
-      });
-      if (!best || arr < best.arr) best = { arr: arr, bus: bus, walk: walk, changes: legs.filter(function (l) { var t = l.transportation || {}; return t.number; }).length - 1 };
+  function isWalk(l) { var t = l.transportation || {}, c = t.product && t.product.class; return c === 99 || c === 100 || !t.number; }
+  function toOption(j) {
+    var legs = j.legs || []; if (!legs.length) return null;
+    var start = legTime(legs[0].origin, "departure"), arr = legTime(legs[legs.length - 1].destination, "arrival");
+    if (!start || !arr || start < Date.now() - 60000) return null;
+    var walk = 0, buses = [], walks = [], walkToStop = null;
+    legs.forEach(function (l) {
+      if (isWalk(l)) { walk += l.duration || 0; if (!buses.length) walkToStop = (walkToStop || 0) + (l.duration || 0); if (l.coords) walks.push(l.coords.map(ll)); }
+      else buses.push(l);
     });
-    return best;
+    var key = legs.map(function (l) { return (isWalk(l) ? "w" : l.transportation.id + l.transportation.properties.tripCode) + "@" + (l.origin.departureTimePlanned || ""); }).join("|");
+    return { key: key, legs: legs, start: start, arr: arr, walk: walk, buses: buses, walks: walks, walkToStop: buses.length ? (walkToStop || 0) : null, tags: [] };
   }
 
-  function renderDest(rows) {
+  function renderOptions(opts) {
     var now = Date.now();
-    destStopMarkers.forEach(function (m) { m.remove(); }); destStopMarkers = [];
-    var order = rows.slice().sort(function (a, b) { return (a.j ? a.j.arr : 9e15) - (b.j ? b.j.arr : 9e15); });
-    var bestArr = order[0] && order[0].j ? order[0].j.arr : null;
-    $("dList").innerHTML = order.map(function (r, i) {
-      var st = r.st, j = r.j, m = j ? Math.max(1, Math.round((j.arr - now) / 60000)) : null;
-      var walkEnd = st.dist > 40 ? " · dann " + Math.max(1, Math.round(st.dist / WALK)) + " Min zu Fuß" : "";
-      var det;
-      if (!r.done) det = "rechne …";
-      else if (!j) det = "Gerade keine Verbindung";
-      else if (!j.bus) det = "Zu Fuß schneller" + walkEnd;
-      else det = "Linie " + esc(j.bus.transportation.number) + " ab " + esc(j.bus.origin.name || "") + " " + hm(new Date(legTime(j.bus.origin, "departure"))) +
-        (j.changes > 0 ? " · " + j.changes + "× umsteigen" : "") + walkEnd;
-      // Schild auf der Karte
-      var el = document.createElement("div"); el.className = "dstop" + (j && j.arr === bestArr ? " best" : "");
-      el.innerHTML = "<b>" + (m != null ? m + " Min" : r.done ? "–" : "…") + "</b>" + (j && j.arr === bestArr ? "<span>" + esc(st.name) + "</span>" : "");
-      el.onclick = (function (rr) { return function (ev) { ev.stopPropagation(); if (rr.j && rr.j.bus) trackLeg(rr.j.bus); }; })(r);
-      destStopMarkers.push(new maplibregl.Marker({ element: el, anchor: "bottom", offset: [0, -4] }).setLngLat(st.p).addTo(map));
-      return '<li data-i="' + rows.indexOf(r) + '"' + (j && j.arr === bestArr ? ' class="best"' : "") + '><div class="d"><b>' + esc(st.name) + "</b><span>" + det + "</span></div>" +
-        '<div class="m num">' + (m != null ? m + "<small>Min</small>" : '<small>' + (r.done ? "–" : "…") + "</small>") + "</div></li>";
+    if (!opts.length) { $("dList").innerHTML = '<li class="empty">Gerade keine Verbindung gefunden.</li>'; return; }
+    var withBus = opts.filter(function (o) { return o.buses.length; });
+    var pool = withBus.length ? withBus : opts;
+    var fastest = pool.slice().sort(function (a, b) { return a.arr - b.arr || a.walk - b.walk; })[0];
+    var wait = pool.filter(function (o) { return o.start > fastest.start + 60000 && o !== fastest; })
+      .sort(function (a, b) { return a.arr - b.arr || a.start - b.start; })[0];
+    var inside = pool.filter(function (o) { return o.arr <= fastest.arr + 30 * 60000; })
+      .sort(function (a, b) { return a.walk - b.walk || a.arr - b.arr; })[0];
+    fastest.tags.push("Schnellste");
+    if (wait) wait.tags.push("Kurz warten");
+    if (inside) inside.tags.push("Inside");
+    var top = [fastest, wait, inside].filter(function (o, i, arr) { return o && arr.indexOf(o) === i; });
+    var rest = opts.filter(function (o) { return top.indexOf(o) < 0; }).sort(function (a, b) { return a.start - b.start; }).slice(0, 4);
+    var all = top.concat(rest);
+    $("dList").innerHTML = all.map(function (o, i) {
+      var dur = Math.round((o.arr - o.start) / 60000), go = Math.round((o.start - now) / 60000), b0 = o.buses[0];
+      var chips = o.legs.map(function (l) {
+        if (isWalk(l)) return '<span class="ch w">' + Math.max(1, Math.round((l.duration || 0) / 60)) + "</span>";
+        return '<span class="badge sm">' + esc(l.transportation.number) + "</span>";
+      }).join('<i class="sep"></i>');
+      var tags = o.tags.map(function (t) { return '<span class="tag' + (t === "Inside" ? " in" : "") + '">' + t + (t === "Inside" ? " · " + Math.round(o.walk / 60) + " Min laufen" : "") + "</span>"; }).join("");
+      var det = b0 ? "Linie " + esc(b0.transportation.number) + " ab " + esc(b0.origin.parent && b0.origin.parent.name || b0.origin.name) + " " + hm(new Date(legTime(b0.origin, "departure"))) : "Nur zu Fuß";
+      det += " · " + (go <= 0 ? "jetzt los" : "los in " + go + " Min") + " · " + Math.round(o.walk / 60) + " Min zu Fuß";
+      if (o.buses.length > 1) det += " · " + (o.buses.length - 1) + "× umsteigen";
+      return (i === top.length && rest.length ? '<li class="sec">Weitere Verbindungen</li>' : "") +
+        '<li data-i="' + i + '" class="opt' + (i < top.length ? " pri" : "") + '">' + (tags ? '<div class="tags">' + tags + "</div>" : "") +
+        '<div class="r1"><b class="dur num">' + dur + '<small>Min</small></b><span class="tm mono">' + hm(new Date(o.start)) + " – " + hm(new Date(o.arr)) + "</span></div>" +
+        '<div class="chips">' + chips + "</div><span class=\"det mono\">" + det + "</span></li>";
     }).join("");
     $("dList").onclick = function (e) {
       var li = e.target.closest("li[data-i]"); if (!li) return;
-      var r = rows[+li.getAttribute("data-i")]; if (r && r.j && r.j.bus) trackLeg(r.j.bus);
+      var o = all[+li.getAttribute("data-i")]; if (o && o.buses.length) trackLeg(o.buses[0], o);
     };
   }
 
   /* Bus einer Verbindung verfolgen */
-  function trackLeg(l) {
-    var t = l.transportation, o = l.origin, plan = parseTime(o.departureTimePlanned), dt = efaDT(new Date(plan));
-    var stopId = (o.parent && o.parent.id && o.parent.id.indexOf("de:") === 0) ? o.parent.id : String(o.id).split(":").slice(0, 3).join(":");
-    var p = ll(o.coord || [0, 0]), f = from();
+  function stopIdOf(pt) {
+    var pid = pt.parent && pt.parent.id;
+    return pid && pid.indexOf("de:") === 0 ? pid : String(pt.id).split(":").slice(0, 3).join(":");
+  }
+  function trackLeg(l, o) {
+    var t = l.transportation, og = l.origin, de = l.destination, plan = parseTime(og.departureTimePlanned), dt = efaDT(new Date(plan));
+    var p = ll(og.coord || [0, 0]), f = from();
     startTrack({ key: tripKey(t, dt), line: t.number, lineId: t.id, tripCode: t.properties && t.properties.tripCode, dest: cleanDest(t.destination && t.destination.name),
-      stopId: stopId, stopName: o.parent && o.parent.name || o.name, stopP: p, walk: dist([f.lon, f.lat], p), plan: plan, real: legTime(o, "departure"), refDT: dt });
+      stopId: stopIdOf(og), stopName: og.parent && og.parent.name || og.name, stopP: p, walk: dist([f.lon, f.lat], p), plan: plan, real: legTime(og, "departure"), refDT: dt,
+      exitId: stopIdOf(de), exitName: de.parent && de.parent.name || de.name, exitT: legTime(de, "arrival"), journey: o });
   }
   $("btnDestBack").onclick = function () { $("q").value = ""; $("qClear").classList.add("hidden"); setMode("near"); };
 

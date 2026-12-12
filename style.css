@@ -233,3 +233,29 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 
 /* Kartenmarker immer absolut positionieren (wie von MapLibre vorgesehen), sonst verrutschen sie */
 .maplibregl-marker.bus, .maplibregl-marker.me, .maplibregl-marker.target, .maplibregl-marker.stoplbl, .maplibregl-marker.dstop { position: absolute; top: 0; left: 0; }
+
+/* Minuten über dem gewählten Bus */
+.bus .etal { display: none; position: absolute; left: 0; top: calc(var(--busL) * -.62 - 30px); transform: translateX(-50%);
+  padding: 5px 9px; border-radius: 99px; background: var(--lime); color: #0b0b0a; white-space: nowrap;
+  font: 800 15px "Inter Tight", sans-serif; letter-spacing: -.02em; box-shadow: 0 0 24px rgba(212,255,58,.55); pointer-events: none; }
+.bus .etal::after { content: ""; position: absolute; left: 50%; bottom: -4px; width: 8px; height: 8px; background: var(--lime); transform: translateX(-50%) rotate(45deg); }
+.bus.sel .etal:not(:empty) { display: block; }
+
+/* Verbindungen */
+.deps.dest li.opt { display: block; padding: 14px 0; }
+.deps.dest li.opt .tags { display: flex; gap: 6px; margin-bottom: 8px; }
+.tag { font: 500 9px "JetBrains Mono", monospace; text-transform: uppercase; letter-spacing: .12em; padding: 3px 7px; border-radius: 99px; border: 1px solid var(--faint); color: var(--ink); }
+.tag:first-child { border-color: var(--lime); color: var(--lime); }
+.tag.in { border-color: rgba(242,239,230,.4); color: var(--ink); }
+.opt .r1 { display: flex; align-items: baseline; justify-content: space-between; }
+.opt .dur { font-weight: 900; font-size: 34px; letter-spacing: -.05em; line-height: 1; }
+.opt.pri:first-child .dur { color: var(--lime); }
+.opt .dur small { font: 400 9px "JetBrains Mono", monospace; letter-spacing: 0; color: var(--mute); margin-left: 3px; }
+.opt .tm { font-size: 11px; color: var(--ink); }
+.opt .chips { display: flex; align-items: center; gap: 6px; margin: 9px 0 6px; flex-wrap: wrap; }
+.opt .ch.w { font: 400 10px "JetBrains Mono", monospace; color: var(--mute); }
+.opt .ch.w::before { content: "🚶"; filter: grayscale(1) brightness(1.6); margin-right: 2px; font-size: 11px; }
+.opt .sep { width: 4px; height: 4px; border-radius: 50%; background: var(--faint); }
+.badge.sm { height: 22px; min-width: 30px; font-size: 12px; border-radius: 6px; }
+.opt .det { display: block; font-size: 9.5px; color: var(--mute); line-height: 1.5; }
+.opt.other { opacity: .7; }
