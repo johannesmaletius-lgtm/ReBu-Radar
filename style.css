@@ -382,3 +382,15 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .sw .del { position: absolute; z-index: 0; top: 0; right: 0; bottom: 0; width: 96px; border: 0; border-radius: 0;
   background: var(--ink); color: #0b0b0a; font: 700 13px "Inter Tight", sans-serif; cursor: pointer; transition: width .2s; }
 .sw.far .del { width: 100%; text-align: right; padding-right: 24px; }
+
+/* Kopf ein Stück tiefer, raus aus der Statusleiste */
+.top { padding-top: calc(env(safe-area-inset-top) + 34px); }
+
+/* Sheet ganz weggewischt */
+@media (max-width: 899px) {
+  .sheet { transition: height .42s cubic-bezier(.2,.9,.25,1), transform .38s cubic-bezier(.2,.9,.25,1); }
+  .sheet.off { transform: translateY(calc(100% + 30px)); pointer-events: none; }
+}
+
+/* klare Aktion in Listen */
+.deps.lst .act { font: 600 10px "JetBrains Mono", monospace; letter-spacing: .04em; color: #0b0b0a; background: var(--lime); padding: 6px 10px; border-radius: 99px; white-space: nowrap; }
