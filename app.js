@@ -298,10 +298,13 @@
     map.on("click", "stops-hit", function (e) {
       var f = e.features[0], c = f.geometry.coordinates;
       e.originalEvent.__stop = true;
-      if (mode === "near") setOrigin({ lon: c[0], lat: c[1], name: f.properties.name, stopId: f.properties.id, manual: true });
-      else showStop({ lon: c[0], lat: c[1], name: f.properties.name, stopId: f.properties.id, manual: true }, true);
+      closeSearch();
+      setOrigin({ lon: c[0], lat: c[1], name: f.properties.name, stopId: f.properties.id, manual: true });
     });
-    map.on("click", function (e) { if (!e.originalEvent.__stop && stopBubble && !stopBubble.keep) hideStop(); });
+    map.on("click", function (e) {
+      if (!e.originalEvent.__stop && stopBubble && !stopBubble.keep) hideStop();
+      if (!e.originalEvent.__stop && !$("q").value) closeSearch();
+    });
     map.on("mouseenter", "stops-hit", function () { map.getCanvas().style.cursor = "pointer"; });
     map.on("mouseleave", "stops-hit", function () { map.getCanvas().style.cursor = ""; });
   });
@@ -479,6 +482,8 @@
   function startTrack(x) {
     var trip = trips[x.key] || (trips[x.key] = { key: x.key, line: x.line, lineId: x.lineId, tripCode: x.tripCode, dest: x.dest, refStop: x.stopId, refDT: x.refDT });
     follow = { trip: trip, dep: x, fitted: false };
+    activeRide = x;
+    addRecent({ k: "r|" + x.line + "|" + x.dest + "|" + x.stopId, type: "ride", line: x.line, dest: x.dest, stopName: x.stopName, stopId: x.stopId, p: x.stopP });
     setMode("track");
     $("tLine").textContent = x.line; $("tDest").textContent = x.dest;
     $("tFrom").textContent = "ab " + x.stopName + " " + hm(new Date(x.real || x.plan)) + (x.exitName ? " → bis " + x.exitName + (x.exitT ? " " + hm(new Date(x.exitT)) : "") : "");
@@ -599,6 +604,7 @@
   function setModeKeepDest() {
     mode = "dest"; follow = null; clearTimeout(trackTimer); clearRoute(); lastSeqHtml = "";
     $("vTrack").classList.add("hidden"); $("vDest").classList.remove("hidden");
+    syncTab();
     if (curDest) loadConn(viaStop);
   }
 
@@ -702,12 +708,10 @@
   var lastList = "near";
   function setMode(m) {
     mode = m;
-    $("vNear").classList.toggle("hidden", m !== "near");
-    $("vDest").classList.toggle("hidden", m !== "dest");
-    $("vTrack").classList.toggle("hidden", m !== "track");
+    ["near", "dest", "track", "recent", "spots"].forEach(function (v) { $("v" + v[0].toUpperCase() + v.slice(1)).classList.toggle("hidden", m !== v); });
     $("sheet").scrollTop = 0;
     snapSheet(m === "near" ? "low" : "mid");
-    $("spots").classList.toggle("hidden", m !== "near");
+    syncTab();
     if (m !== "track") {
       lastList = m;
       follow = null; clearTimeout(trackTimer); clearRoute(); lastSeqHtml = "";
@@ -721,7 +725,7 @@
   function wideScreen() { return window.innerWidth >= 900; }
   function detents() {
     var H = window.innerHeight;
-    return { peek: 86, low: Math.round(Math.max(150, H * 0.19)), mid: Math.round(H * 0.42), full: Math.round(H * 0.86) };
+    return { peek: 150, low: Math.round(Math.max(215, H * 0.25)), mid: Math.round(H * 0.42), full: Math.round(H * 0.86) };
   }
   function setSheetH(px, anim) {
     var sh = $("sheet");
@@ -831,13 +835,12 @@
   var TYPES = { stop: "Haltestelle", poi: "Ort", street: "Straße", singlehouse: "Adresse", address: "Adresse", suburb: "Stadtteil" };
   $("q").addEventListener("input", function () {
     var v = this.value.trim();
-    $("qClear").classList.toggle("hidden", !v);
     clearTimeout(qTimer);
     if (v.length < 2) { $("sugg").classList.add("hidden"); return; }
     qTimer = setTimeout(function () { search(v); }, 280);
   });
   $("q").addEventListener("keydown", function (e) { if (e.key === "Enter" && sugg[0]) { e.preventDefault(); pick(0); } });
-  $("qClear").onclick = function () { $("q").value = ""; this.classList.add("hidden"); $("sugg").classList.add("hidden"); if (mode === "dest") setMode("near"); };
+  $("qClear").onclick = function () { if ($("q").value) { $("q").value = ""; $("sugg").classList.add("hidden"); $("q").focus(); } else closeSearch(); };
   function search(v) {
     var my = ++qSeq;
     efa("XML_STOPFINDER_REQUEST", { type_sf: "any", name_sf: "Regensburg " + v, anyMaxSizeHitList: 15 }).then(function (d) {
@@ -865,14 +868,82 @@
   function saveSpots() { try { localStorage.setItem("rebu.spots", JSON.stringify(spots)); } catch (e) {} drawSpots(); }
   function spotIdx(s) { for (var i = 0; i < spots.length; i++) if (spots[i].name === s.name && dist(spots[i].p, s.p) < 30) return i; return -1; }
   function drawSpots() {
-    $("spots").innerHTML = spots.map(function (s, i) { return '<button class="spot" data-i="' + i + '">★ ' + esc(s.name) + "</button>"; }).join("");
-    $("spots").style.display = spots.length ? "" : "none";
+    $("sList").innerHTML = spots.length ? spots.map(function (s, i) {
+      var f = from();
+      return '<li data-i="' + i + '"><span class="ico">★</span><div class="d"><b>' + esc(s.name) + '</b><span>' + (dist([f.lon, f.lat], s.p) / 1000).toFixed(1).replace(".", ",") + ' km entfernt</span></div><span class="go">›</span></li>';
+    }).join("") : '<li class="empty">Noch keine Spots. Ziel suchen und „☆ Als Spot merken“ tippen.</li>';
   }
-  $("spots").onclick = function (e) {
-    var b = e.target.closest(".spot"); if (!b) return;
-    var s = spots[+b.getAttribute("data-i")]; if (!s) return;
-    $("q").value = s.name; showDest({ name: s.name, p: s.p, stopId: s.stopId });
+  $("sList").onclick = function (e) {
+    var li = e.target.closest("li[data-i]"); if (!li) return;
+    var s = spots[+li.getAttribute("data-i")]; if (!s) return;
+    showDest({ name: s.name, p: s.p, stopId: s.stopId });
   };
+
+  /* ---------- Zuletzt: Ziele und Fahrten (nur lokal) ---------- */
+  var recent = [];
+  try { recent = JSON.parse(localStorage.getItem("rebu.recent") || "[]"); } catch (e) {}
+  function addRecent(r) {
+    recent = recent.filter(function (x) { return x.k !== r.k; });
+    r.t = Date.now(); recent.unshift(r); recent = recent.slice(0, 12);
+    try { localStorage.setItem("rebu.recent", JSON.stringify(recent)); } catch (e) {}
+  }
+  function ago(t) {
+    var m = Math.round((Date.now() - t) / 60000);
+    return m < 1 ? "gerade eben" : m < 60 ? "vor " + m + " Min" : m < 1440 ? "vor " + Math.round(m / 60) + " Std" : "vor " + Math.round(m / 1440) + " Tg";
+  }
+  function drawRecent() {
+    $("rList").innerHTML = recent.length ? recent.map(function (r, i) {
+      if (r.type === "ride") return '<li data-i="' + i + '"><span class="badge sm">' + esc(r.line) + '</span><div class="d"><b>' + esc(r.dest) + '</b><span>ab ' + esc(r.stopName) + " · " + ago(r.t) + '</span></div><span class="go">›</span></li>';
+      return '<li data-i="' + i + '"><span class="ico">◎</span><div class="d"><b>' + esc(r.name) + '</b><span>Ziel · ' + ago(r.t) + '</span></div><span class="go">›</span></li>';
+    }).join("") : '<li class="empty">Noch nichts. Deine Ziele und Fahrten erscheinen hier.</li>';
+  }
+  $("rList").onclick = function (e) {
+    var li = e.target.closest("li[data-i]"); if (!li) return;
+    var r = recent[+li.getAttribute("data-i")]; if (!r) return;
+    if (r.type === "ride") setOrigin({ lon: r.p[0], lat: r.p[1], name: r.stopName, stopId: r.stopId, manual: true });
+    else showDest({ name: r.name, p: r.p, stopId: r.stopId });
+  };
+
+  /* ---------- Glas-Menü ---------- */
+  var activeRide = null;
+  function syncTab() {
+    var t = mode === "dest" ? "search" : mode === "recent" ? "recent" : mode === "spots" ? "spots" : "ride";
+    if ($("search").classList.contains("open")) t = "search";
+    Array.prototype.forEach.call(document.querySelectorAll("#tabbar [data-tab]"), function (b) { b.classList.toggle("on", b.getAttribute("data-tab") === t); });
+    $("tabbar").classList.toggle("live", !!activeRide);
+  }
+  function rideOver(x) { var tr = trips[x.key], s = tr && tr.stops; return s && Date.now() > s[s.length - 1].t + 60000 || Date.now() > (x.real || x.plan) + 90 * 60000; }
+  function openSearch() {
+    $("search").classList.add("open"); syncTab();
+    snapSheet("peek");
+    setTimeout(function () { $("q").focus(); }, 30);
+  }
+  function closeSearch() {
+    $("search").classList.remove("open"); $("sugg").classList.add("hidden"); $("q").blur(); syncTab();
+  }
+  $("tabbar").onclick = function (e) {
+    var b = e.target.closest("[data-tab]"); if (!b) return;
+    var t = b.getAttribute("data-tab");
+    if (t === "search") { if ($("search").classList.contains("open")) closeSearch(); else openSearch(); return; }
+    closeSearch();
+    if (t === "ride") {
+      if (activeRide && rideOver(activeRide)) activeRide = null;
+      if (activeRide) { if (mode !== "track") startTrack(activeRide); return; }
+      setMode("near"); snapSheet("peek");
+      var o = origin || FALLBACK;
+      setTimeout(function () { map.easeTo({ center: [o.lon, o.lat], zoom: 13.3, offset: [0, -window.innerHeight * 0.08], duration: 900 }); }, 60);
+    } else if (t === "recent") { setMode("recent"); drawRecent(); }
+    else if (t === "spots") { setMode("spots"); drawSpots(); }
+  };
+  $("btnEnd").onclick = function () { activeRide = null; setMode("near"); };
+  // Suche bleibt über der Tastatur
+  if (window.visualViewport) {
+    var vvFix = function () {
+      var kb = Math.max(0, window.innerHeight - visualViewport.height - visualViewport.offsetTop);
+      document.documentElement.style.setProperty("--kb", kb + "px");
+    };
+    visualViewport.addEventListener("resize", vvFix); visualViewport.addEventListener("scroll", vvFix);
+  }
   function syncSpotBtn() {
     var on = curDest && spotIdx(curDest) >= 0;
     $("btnSpot").textContent = on ? "★ Spot gemerkt" : "☆ Als Spot merken";
@@ -888,8 +959,8 @@
 
   function pick(i) {
     var s = sugg[i]; if (!s) return;
-    $("q").value = s.name; $("q").blur();
-    $("sugg").classList.add("hidden");
+    $("q").value = "";
+    closeSearch();
     showDest(s);
   }
 
@@ -908,7 +979,8 @@
   function showDest(s) {
     hideStop();
     setMode("dest");
-    curDest = s; syncSpotBtn();
+    curDest = s; syncSpotBtn(); closeSearch();
+    addRecent({ k: "d|" + s.name, type: "dest", name: s.name, p: s.p, stopId: s.stopId || null });
     $("dName").textContent = s.name;
     var f = from();
     var el = document.createElement("div"); el.className = "target"; el.innerHTML = "<i></i><i></i><b></b>";
@@ -1077,7 +1149,7 @@
       stopId: stopIdOf(og), stopName: og.parent && og.parent.name || og.name, stopP: p, walk: dist([f.lon, f.lat], p), plan: plan, real: legTime(og, "departure"), refDT: dt,
       exitId: stopIdOf(de), exitName: de.parent && de.parent.name || de.name, exitT: legTime(de, "arrival"), journey: o });
   }
-  $("btnDestBack").onclick = function () { $("q").value = ""; $("qClear").classList.add("hidden"); setMode("near"); };
+  $("btnDestBack").onclick = function () { setMode("near"); };
 
   requestAnimationFrame(frame);
   startGeo();

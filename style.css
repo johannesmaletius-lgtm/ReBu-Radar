@@ -306,3 +306,48 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 @media (min-width: 900px) { .copy { left: auto; right: 80px; bottom: 16px; } }
 .maplibregl-marker.bus { animation: busIn .45s ease both; }
 @keyframes busIn { from { opacity: 0; } }
+
+/* ---------- Glas-Menü unten wie in Apple-Apps ---------- */
+:root { --tabh: 62px; --tabb: calc(env(safe-area-inset-bottom) + 14px); }
+.sheet { padding-bottom: calc(var(--tabh) + var(--tabb) + 24px); }
+.tabbar { position: fixed; z-index: 9; left: 14px; right: 14px; bottom: var(--tabb); display: flex; gap: 10px; align-items: stretch; pointer-events: none; max-width: 520px; margin: 0 auto; }
+.tabpill, .tabsearch {
+  pointer-events: auto; height: var(--tabh); border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.03)) , rgba(22,22,20,.55);
+  backdrop-filter: blur(26px) saturate(1.6); -webkit-backdrop-filter: blur(26px) saturate(1.6);
+  border: 1px solid rgba(255,255,255,.12);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.14), inset 0 -1px 0 rgba(0,0,0,.25), 0 10px 30px rgba(0,0,0,.45);
+}
+.tabpill { flex: 1; display: flex; padding: 5px; }
+.tab { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border-radius: 999px; color: rgba(242,239,230,.62); background: none; border: 0; cursor: pointer; transition: background .25s, color .25s; }
+.tab small { font: 600 9.5px "Inter Tight", sans-serif; letter-spacing: .01em; }
+.tab .ic.h { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; border: 1.7px solid currentColor; font: 900 13px "Inter Tight", sans-serif; line-height: 1; }
+.tab.on { color: var(--ink); background: rgba(255,255,255,.10); }
+.tabbar.live .tab[data-tab="ride"] { color: var(--lime); }
+.tabbar.live .tab[data-tab="ride"] .ic.h { box-shadow: 0 0 12px rgba(212,255,58,.5); }
+.tabsearch { flex: none; width: var(--tabh); display: grid; place-items: center; color: rgba(242,239,230,.75); cursor: pointer; }
+.tabsearch.on { color: var(--lime); }
+
+/* Suche unten, über Menü bzw. Tastatur */
+.search { top: auto !important; left: 14px; right: 14px; margin: 0 auto; max-width: 520px; z-index: 10;
+  bottom: calc(max(var(--kb, 0px) + 10px, var(--tabh) + var(--tabb) + 10px));
+  opacity: 0; transform: translateY(12px) scale(.98); pointer-events: none; transition: opacity .22s, transform .22s;
+  height: 52px; border-radius: 999px; padding: 0 8px 0 18px;
+  background: rgba(22,22,20,.72); backdrop-filter: blur(26px) saturate(1.6); -webkit-backdrop-filter: blur(26px) saturate(1.6);
+  border: 1px solid rgba(255,255,255,.14); box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 10px 30px rgba(0,0,0,.45); }
+.search.open { opacity: 1; transform: none; pointer-events: auto; }
+.search #qClear { width: 36px; height: 36px; border-radius: 50%; font-size: 20px; color: var(--mute); background: rgba(255,255,255,.06); border: 0; }
+.sugg { top: auto !important; bottom: 60px; max-height: 46vh; overflow-y: auto; }
+
+/* Listen Zuletzt / Spots */
+.deps.lst li { grid-template-columns: auto 1fr auto; }
+.deps.lst .ico { width: 36px; height: 26px; display: grid; place-items: center; color: var(--lime); font-size: 15px; }
+.deps.lst .go { color: var(--mute); font-size: 20px; }
+.deps.lst .d b { white-space: normal; }
+.endride { display: block; margin: 22px auto 0; padding: 9px 16px; border-radius: 99px; border: 1px solid var(--faint); background: none; color: var(--mute); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; cursor: pointer; }
+
+@media (min-width: 900px) {
+  .tabbar { left: 50%; right: auto; width: 420px; transform: translateX(-50%); margin: 0; }
+  .search { left: 50%; right: auto; width: 480px; margin-left: -240px; }
+  .sheet { padding-bottom: 20px; bottom: calc(var(--tabh) + 40px); }
+}
