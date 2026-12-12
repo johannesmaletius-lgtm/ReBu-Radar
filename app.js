@@ -20,16 +20,35 @@
 
   /* ---------- EFA per JSONP ---------- */
   var jn = 0;
+  /* Weg 1: direkt per JSONP. Weg 2 (wenn der Browser das blockiert, z. B. durch einen Werbeblocker):
+     über eine kleine Weiterleitung bei Supabase, die nur die Fahrplandaten durchreicht. */
+  var PROXY = "https://pigismkfbvqqagltmxng.supabase.co/functions/v1/efa";
+  var via = localStorage.getItem("rebu.via") || "direct", directFails = 0;
   function efa(ep, params) {
     params.outputFormat = "rapidJSON";
     params.coordOutputFormat = "WGS84[dd.ddddd]";
     var q = Object.keys(params).map(function (k) { return k + "=" + encodeURIComponent(params[k]); }).join("&");
+    if (via === "proxy") return viaProxy(ep, q);
+    return viaJsonp(ep, q).then(function (d) { directFails = 0; return d; }, function () {
+      if (++directFails >= 2) { via = "proxy"; localStorage.setItem("rebu.via", "proxy"); }
+      return viaProxy(ep, q);
+    });
+  }
+  function viaProxy(ep, q) {
+    var ctl = window.AbortController ? new AbortController() : null, t = ctl && setTimeout(function () { ctl.abort(); }, 20000);
+    return fetch(PROXY + "?ep=" + ep + "&" + q, ctl ? { signal: ctl.signal } : {}).then(function (r) {
+      clearTimeout(t);
+      if (!r.ok) throw new Error("http " + r.status);
+      return r.json();
+    }, function (e) { clearTimeout(t); throw e; });
+  }
+  function viaJsonp(ep, q) {
     return new Promise(function (res, rej) {
       var name = "__efa" + (++jn), s = document.createElement("script"), t;
       function done() { clearTimeout(t); window[name] = function () {}; if (s.parentNode) s.parentNode.removeChild(s); }
       window[name] = function (d) { done(); res(d); };
       s.onerror = function () { done(); rej(new Error("load")); };
-      t = setTimeout(function () { done(); rej(new Error("timeout")); }, 20000);
+      t = setTimeout(function () { done(); rej(new Error("timeout")); }, 12000);
       s.src = EFA + ep + "?" + q + "&jsonp=" + name;
       document.head.appendChild(s);
     });

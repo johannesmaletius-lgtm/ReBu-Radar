@@ -16,3 +16,8 @@ Reines HTML/JS ohne Build. Karte: MapLibre GL (lokal in `vendor/`), Vektorkarte 
 Daten per JSONP von `bahnland-bayern.de/efa` (wie im Küchen-Dashboard). Läuft über GitHub Pages, als App auf den Home-Bildschirm legbar.
 
 Lokal starten: `python3 -m http.server` im Ordner, dann http://localhost:8000.
+
+## Wenn der Browser die Daten blockiert
+Manche Browser oder Werbeblocker blockieren den direkten Abruf bei bahnland-bayern.de. Dann weicht die App automatisch
+auf eine kleine Weiterleitung bei Supabase aus (`supabase/functions/efa`, Edge Function `efa`), die nur die
+lesenden Fahrplan-Endpunkte durchreicht.
