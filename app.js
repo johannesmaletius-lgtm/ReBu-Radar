@@ -594,6 +594,7 @@
   function setModeKeepDest() {
     mode = "dest"; follow = null; clearTimeout(trackTimer); clearRoute(); lastSeqHtml = "";
     $("vTrack").classList.add("hidden"); $("vDest").classList.remove("hidden");
+    if (curDest) loadConn(viaStop);
   }
 
   /* ---------- Alle Busse ---------- */
@@ -799,38 +800,86 @@
   var destMarker = null, destStopMarkers = [], destSeq = 0;
   function clearDest() {
     if (destMarker) { destMarker.remove(); destMarker = null; }
-    destStopMarkers.forEach(function (m) { m.remove(); }); destStopMarkers = [];
+    destStopMarkers.forEach(function (m) { m.remove(); }); destStopMarkers = []; viaStop = null; curDest = null;
+    mapReady.then(function () { map.getSource("walk").setData(fc([])); });
   }
   function from() {
     if (me && inBounds([me.lon, me.lat], 0.03)) return { lon: me.lon, lat: me.lat, label: "von hier" };
     return { lon: origin ? origin.lon : FALLBACK.lon, lat: origin ? origin.lat : FALLBACK.lat, label: "ab " + (origin && origin.manual ? origin.name : FALLBACK.name) };
   }
 
+  var curDest = null;
   function showDest(s) {
-    var my = ++destSeq;
     hideStop();
     setMode("dest");
+    curDest = s;
     $("dName").textContent = s.name;
     var f = from();
-    $("dSub").textContent = "Verbindungen " + f.label;
-    $("dList").innerHTML = '<li class="empty">Suche Verbindungen …</li>';
     var el = document.createElement("div"); el.className = "target"; el.innerHTML = "<i></i><i></i><b></b>";
     destMarker = new maplibregl.Marker({ element: el }).setLngLat(s.p).addTo(map);
     var b = [[Math.min(f.lon, s.p[0]), Math.min(f.lat, s.p[1])], [Math.max(f.lon, s.p[0]), Math.max(f.lat, s.p[1])]];
     map.fitBounds(b, { padding: { top: 170, bottom: window.innerHeight * 0.36 + 40, left: 60, right: 60 }, maxZoom: 15.5, duration: 1000 });
+    // Haltestellen rund ums Ziel: antippen = bis dorthin fahren, Rest laufen
+    STOPS.map(function (r) { return { id: "de:09362:" + r[0], name: r[1], p: [r[2], r[3]], d: dist([r[2], r[3]], s.p) }; })
+      .filter(function (x) { return x.d < 900 && x.id !== s.stopId; })
+      .sort(function (a, b) { return a.d - b.d; }).slice(0, 6)
+      .forEach(function (x) {
+        var m = document.createElement("div"); m.className = "dstop";
+        m.innerHTML = "<b>" + esc(x.name) + "</b><span>" + Math.max(1, Math.round(x.d * 1.25 / WALK)) + " Min zu Fuß</span>";
+        m.onclick = function (e) { e.stopPropagation(); loadConn(viaStop && viaStop.id === x.id ? null : x); };
+        x.el = m;
+        destStopMarkers.push(new maplibregl.Marker({ element: m, anchor: "bottom", offset: [0, -8] }).setLngLat(x.p).addTo(map));
+        destStopMarkers[destStopMarkers.length - 1].via = x;
+      });
+    loadConn(null);
+  }
 
-    var base = { type_origin: "coord", name_origin: f.lon.toFixed(5) + ":" + f.lat.toFixed(5) + ":WGS84[dd.ddddd]", useRealtime: 1 };
-    if (s.stopId) { base.type_destination = "stop"; base.name_destination = s.stopId; }
-    else { base.type_destination = "coord"; base.name_destination = s.p[0].toFixed(5) + ":" + s.p[1].toFixed(5) + ":WGS84[dd.ddddd]"; }
-    function ask(extra) {
-      var p = {}; Object.keys(base).forEach(function (k) { p[k] = base[k]; }); Object.keys(extra).forEach(function (k) { p[k] = extra[k]; });
+  var viaStop = null;
+  function loadConn(via) {
+    var my = ++destSeq, s = curDest, f = from();
+    viaStop = via;
+    destStopMarkers.forEach(function (m) { if (m.via) m.via.el.classList.toggle("best", !!via && m.via.id === via.id); });
+    $("dName").textContent = s.name;
+    $("dSub").innerHTML = via
+      ? "Bis " + esc(via.name) + " fahren, dann laufen · <u id=\"dDirect\">direkt</u>"
+      : "Verbindungen " + esc(f.label) + " · Haltestelle am Ziel antippen = dort aussteigen";
+    if (via) $("dDirect").onclick = function () { loadConn(null); };
+    $("dList").innerHTML = '<li class="empty">Suche Verbindungen …</li>';
+    mapReady.then(function () { map.getSource("walk").setData(fc([])); });
+
+    var c = function (p) { return p[0].toFixed(5) + ":" + p[1].toFixed(5) + ":WGS84[dd.ddddd]"; };
+    var base = { type_origin: "coord", name_origin: c([f.lon, f.lat]), useRealtime: 1 };
+    if (via) { base.type_destination = "stop"; base.name_destination = via.id; }
+    else if (s.stopId) { base.type_destination = "stop"; base.name_destination = s.stopId; }
+    else { base.type_destination = "coord"; base.name_destination = c(s.p); }
+    function ask(extra, b) {
+      b = b || base;
+      var p = {}; Object.keys(b).forEach(function (k) { p[k] = b[k]; }); Object.keys(extra).forEach(function (k) { p[k] = extra[k]; });
       return limited(function () { return efa("XML_TRIP_REQUEST2", p); }, true).then(function (d) { return d.journeys || []; }).catch(function () { return []; });
     }
+    // Fußweg von der gewählten Haltestelle zum Ziel (EFA liefert ihn als reine Fußweg-Verbindung)
+    var walkP = via ? ask({ calcNumberOfTrips: 4 }, { type_origin: "stop", name_origin: via.id, type_destination: "coord", name_destination: c(s.p) }).then(function (js) {
+      var w = js.filter(function (j) { return j.legs.every(isWalk); })[0];
+      if (w) return { sec: w.legs.reduce(function (t, l) { return t + (l.duration || 0); }, 0), coords: [].concat.apply([], w.legs.map(function (l) { return (l.coords || []).map(ll); })) };
+      return { sec: Math.round(dist(via.p, s.p) * 1.25 / WALK * 60), coords: [via.p, s.p] };
+    }) : Promise.resolve(null);
     // normal + „langsam gehen“ (bevorzugt Verbindungen mit wenig Laufen) für die Inside-Option
-    Promise.all([ask({ calcNumberOfTrips: 6 }), ask({ calcNumberOfTrips: 4, changeSpeed: "slow" })]).then(function (r) {
+    Promise.all([ask({ calcNumberOfTrips: 6 }), ask({ calcNumberOfTrips: 4, changeSpeed: "slow" }), walkP]).then(function (r) {
       if (my !== destSeq) return;
+      var w = r[2];
+      if (w) mapReady.then(function () { if (my === destSeq) map.getSource("walk").setData(fc([line(w.coords)])); });
       var seen = {}, opts = [];
-      r[0].concat(r[1]).forEach(function (j) { var o = toOption(j); if (o && !seen[o.key]) { seen[o.key] = 1; opts.push(o); } });
+      r[0].concat(r[1]).forEach(function (j) {
+        if (w) {
+          var last = j.legs[j.legs.length - 1], arr = legTime(last.destination, "arrival");
+          if (!arr) return;
+          if (isWalk(last)) return; // schon ein Fußweg ans Ende angehängt → nicht „bis zur Haltestelle fahren“
+          j = { legs: j.legs.concat([{ transportation: { product: { class: 100 } }, duration: w.sec, coords: null,
+            origin: { departureTimePlanned: last.destination.arrivalTimePlanned },
+            destination: { arrivalTimePlanned: new Date(arr + w.sec * 1000).toISOString() } }]) };
+        }
+        var o = toOption(j); if (o && !seen[o.key]) { seen[o.key] = 1; if (w) o.walks.push(w.coords); opts.push(o); }
+      });
       renderOptions(opts);
     });
   }
