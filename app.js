@@ -257,12 +257,19 @@
     map.addLayer({ id: "route-stops", type: "circle", source: "routeStops", paint: {
       "circle-radius": 4, "circle-color": "#0b0b0a", "circle-stroke-color": "#d4ff3a", "circle-stroke-width": 1.6 } });
 
-    map.on("click", "stops", function (e) {
-      var f = e.features[0];
-      setOrigin({ lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], name: f.properties.name, stopId: f.properties.id, manual: true });
+    // unsichtbare, größere Trefferfläche, damit man die kleinen Punkte gut antippen kann
+    map.addLayer({ id: "stops-hit", type: "circle", source: "stops", paint: { "circle-radius": 14, "circle-opacity": 0 } });
+    map.addLayer({ id: "stop-sel", type: "circle", source: "stops", filter: ["==", ["get", "id"], ""], paint: {
+      "circle-radius": 6, "circle-color": "#0b0b0a", "circle-stroke-color": "#f2efe6", "circle-stroke-width": 2 } });
+    map.on("click", "stops-hit", function (e) {
+      var f = e.features[0], c = f.geometry.coordinates;
+      e.originalEvent.__stop = true;
+      if (mode === "near") setOrigin({ lon: c[0], lat: c[1], name: f.properties.name, stopId: f.properties.id, manual: true });
+      else showStop({ lon: c[0], lat: c[1], name: f.properties.name, stopId: f.properties.id, manual: true }, true);
     });
-    map.on("mouseenter", "stops", function () { map.getCanvas().style.cursor = "pointer"; });
-    map.on("mouseleave", "stops", function () { map.getCanvas().style.cursor = ""; });
+    map.on("click", function (e) { if (!e.originalEvent.__stop && stopBubble && !stopBubble.keep) hideStop(); });
+    map.on("mouseenter", "stops-hit", function () { map.getCanvas().style.cursor = "pointer"; });
+    map.on("mouseleave", "stops-hit", function () { map.getCanvas().style.cursor = ""; });
   });
   function fc(f) { return { type: "FeatureCollection", features: f }; }
   function line(coords) { return { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } }; }
@@ -310,14 +317,27 @@
     } else startGeo();
   };
 
+  /* Namensschild einer Haltestelle */
+  var stopBubble = null;
+  function showStop(o, withButton) {
+    hideStop();
+    var el = document.createElement("div"); el.className = "stoplbl";
+    el.innerHTML = "<b>" + esc(o.name) + "</b>" + (withButton ? '<button class="mono">Abfahrten →</button>' : "");
+    if (withButton) el.querySelector("button").onclick = function (ev) { ev.stopPropagation(); setOrigin(o); };
+    el.onclick = function (ev) { ev.stopPropagation(); };
+    stopBubble = new maplibregl.Marker({ element: el, anchor: "bottom", offset: [0, -9] }).setLngLat([o.lon, o.lat]).addTo(map);
+    stopBubble.keep = !withButton;
+    if (map.getLayer("stop-sel")) map.setFilter("stop-sel", ["==", ["get", "id"], o.stopId || ""]);
+  }
+  function hideStop() {
+    if (stopBubble) { stopBubble.remove(); stopBubble = null; }
+    if (map.getLayer("stop-sel")) map.setFilter("stop-sel", ["==", ["get", "id"], ""]);
+  }
+
   function setOrigin(o) {
     o.isMe = !o.manual;
     origin = o;
-    if (originMarker) { originMarker.remove(); originMarker = null; }
-    if (o.manual) {
-      var el = document.createElement("div"); el.className = "stoplbl"; el.textContent = o.name;
-      originMarker = new maplibregl.Marker({ element: el }).setLngLat([o.lon, o.lat]).addTo(map);
-    }
+    if (o.manual) showStop(o, false); else hideStop();
     if (mode !== "near") setMode("near");
     map.easeTo({ center: [o.lon, o.lat], zoom: 15.6, offset: [0, -window.innerHeight * 0.18], duration: 900 });
     loadNear();

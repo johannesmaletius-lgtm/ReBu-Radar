@@ -150,7 +150,11 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .bus.sel .bt { filter: drop-shadow(0 0 calc(var(--busL) * .12) rgba(212,255,58,.75)) drop-shadow(0 4px 6px rgba(0,0,0,.6)); }
 .bus.sel .pill { background: var(--lime); color: #0b0b0a; box-shadow: 0 0 10px rgba(212,255,58,.6); }
 
-.stoplbl { font: 500 9px "JetBrains Mono", monospace; color: var(--ink); background: rgba(11,11,10,.8); padding: 2px 5px; border-radius: 4px; white-space: nowrap; transform: translateY(-14px); }
+.stoplbl { display: inline-flex; width: max-content; align-items: center; gap: 8px; padding: 6px 9px; border-radius: 9px; white-space: nowrap; cursor: default;
+  background: var(--ink); color: #0b0b0a; box-shadow: 0 4px 14px rgba(0,0,0,.6); position: relative; }
+.stoplbl b { font-weight: 800; font-size: 12.5px; letter-spacing: -.02em; }
+.stoplbl button { font-size: 9px; text-transform: uppercase; letter-spacing: .1em; color: #0b0b0a; padding: 3px 6px; border-radius: 5px; background: rgba(11,11,10,.1); }
+.stoplbl::after { content: ""; position: absolute; left: 50%; bottom: -5px; margin-left: -5px; border: 5px solid transparent; border-bottom: 0; border-top-color: var(--ink); }
 
 @media (min-width: 900px) {
   :root { --sheet-h: 100vh; }
