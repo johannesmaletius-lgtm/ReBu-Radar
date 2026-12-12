@@ -1,6 +1,6 @@
 // Öffentliche Weiterleitung zu den Fahrplandaten von Bahnland Bayern (EFA) für ReBu Radar.
 // Nur lesende Endpunkte, nur bahnland-bayern.de. Ergänzt CORS, damit Browser mit Blockern die Daten trotzdem bekommen.
-const ALLOWED = new Set(["XML_DM_REQUEST", "XML_STOPSEQCOORD_REQUEST", "XML_COORD_REQUEST", "XML_STOPFINDER_REQUEST"]);
+const ALLOWED = new Set(["XML_DM_REQUEST", "XML_STOPSEQCOORD_REQUEST", "XML_COORD_REQUEST", "XML_STOPFINDER_REQUEST", "XML_TRIP_REQUEST2"]);
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, OPTIONS",

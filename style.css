@@ -5,7 +5,7 @@
   --faint: rgba(242, 239, 230, .14);
   --lime: #d4ff3a;         /* einzige Akzentfarbe */
   --glass: rgba(16, 16, 14, .72);
-  --sheet-h: 46vh;
+  --sheet-h: 34vh;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden; }
@@ -60,7 +60,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   overflow-y: auto; overscroll-behavior: contain;
   transition: height .35s cubic-bezier(.2,.8,.2,1);
 }
-.sheet.tall { height: 78vh; }
+.sheet.tall { height: 72vh; }
 .grip { width: 38px; height: 4px; border-radius: 4px; background: var(--faint); margin: 2px auto 10px; cursor: pointer; }
 
 .tabs { display: flex; gap: 18px; margin-bottom: 14px; }
@@ -120,13 +120,13 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .seq li span { font: 400 10px "JetBrains Mono", monospace; color: var(--mute); }
 
 /* Kartenmarker */
-.me { width: 18px; height: 18px; border-radius: 50%; background: var(--ink); border: 3px solid #0b0b0a; box-shadow: 0 0 0 1px var(--ink); position: relative; }
+.me { width: 18px; height: 18px; border-radius: 50%; background: var(--ink); border: 3px solid #0b0b0a; box-shadow: 0 0 0 1px var(--ink); }
 .me::after { content: ""; position: absolute; inset: -14px; border-radius: 50%; border: 1px solid var(--ink); opacity: 0; animation: ping 2.4s ease-out infinite; }
 @keyframes ping { 0% { transform: scale(.3); opacity: .8; } 100% { transform: scale(1.4); opacity: 0; } }
 
 /* Bus von oben: dreht sich mit der Fahrtrichtung, Liniennummer bleibt aufrecht */
 :root { --busL: 60px; }
-.bus { position: relative; width: 0; height: 0; cursor: pointer; }
+.bus { width: 0; height: 0; cursor: pointer; }
 .bus .dir { position: absolute; left: 0; top: 0; width: 0; height: 0; }
 .bus .bt {
   position: absolute; width: calc(var(--busL) * .2667); height: var(--busL);
@@ -151,7 +151,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .bus.sel .pill { background: var(--lime); color: #0b0b0a; box-shadow: 0 0 10px rgba(212,255,58,.6); }
 
 .stoplbl { display: inline-flex; width: max-content; align-items: center; gap: 8px; padding: 6px 9px; border-radius: 9px; white-space: nowrap; cursor: default;
-  background: var(--ink); color: #0b0b0a; box-shadow: 0 4px 14px rgba(0,0,0,.6); position: relative; }
+  background: var(--ink); color: #0b0b0a; box-shadow: 0 4px 14px rgba(0,0,0,.6); }
 .stoplbl b { font-weight: 800; font-size: 12.5px; letter-spacing: -.02em; }
 .stoplbl button { font-size: 9px; text-transform: uppercase; letter-spacing: .1em; color: #0b0b0a; padding: 3px 6px; border-radius: 5px; background: rgba(11,11,10,.1); }
 .stoplbl::after { content: ""; position: absolute; left: 50%; bottom: -5px; margin-left: -5px; border: 5px solid transparent; border-bottom: 0; border-top-color: var(--ink); }
@@ -187,3 +187,49 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .pk.on { background: var(--ink); color: #0b0b0a; border-color: var(--ink); }
 .go { width: 100%; height: 52px; border-radius: 14px; background: var(--lime); color: #0b0b0a; font-weight: 800; font-size: 16px; letter-spacing: -.02em; }
 @media (min-width: 900px) { .picker { place-items: center; } .pbox { border-radius: 22px; border-bottom: 1px solid var(--faint); } }
+
+/* Suche */
+.search {
+  position: fixed; z-index: 7; left: 16px; right: 16px; top: calc(env(safe-area-inset-top) + 66px); max-width: 560px;
+  display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 14px; border-radius: 14px;
+  background: var(--glass); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border: 1px solid var(--faint); color: var(--mute);
+}
+.search:focus-within { border-color: rgba(242,239,230,.45); color: var(--ink); }
+.search input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: 0; color: var(--ink);
+  font: 600 16px "Inter Tight", sans-serif; letter-spacing: -.01em; -webkit-appearance: none; }
+.search input::placeholder { color: var(--mute); font-weight: 400; }
+.search input::-webkit-search-cancel-button { display: none; }
+#qClear { font-size: 20px; line-height: 1; color: var(--mute); padding: 4px; }
+.sugg { position: absolute; left: 0; right: 0; top: 54px; margin: 0; padding: 6px; list-style: none; border-radius: 14px;
+  background: rgba(16,16,14,.94); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border: 1px solid var(--faint); max-height: 52vh; overflow-y: auto; }
+.sugg li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 11px 10px; border-radius: 9px; cursor: pointer; color: var(--ink); }
+.sugg li:hover, .sugg li:active { background: rgba(242,239,230,.07); }
+.sugg li b { font-weight: 600; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sugg li span { font-size: 9px; text-transform: uppercase; letter-spacing: .12em; color: var(--mute); flex: none; }
+.sugg li.none { color: var(--mute); font-size: 11px; cursor: default; }
+.top { padding-right: 20px; }
+
+/* Ziel kurz markieren */
+.target { width: 0; height: 0; }
+.target b { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 18px var(--lime); border: 2px solid #0b0b0a; }
+.target i { position: absolute; left: -30px; top: -30px; width: 60px; height: 60px; border-radius: 50%; border: 2px solid var(--lime); opacity: 0; animation: hit 1.1s ease-out 3; }
+.target i + i { animation-delay: .35s; }
+@keyframes hit { 0% { transform: scale(.2); opacity: 1; } 100% { transform: scale(1.6); opacity: 0; } }
+
+/* Fahrzeit-Schilder an den Haltestellen beim Ziel */
+.dstop { display: flex; flex-direction: column; align-items: center; padding: 4px 7px; border-radius: 9px; cursor: pointer; white-space: nowrap;
+  background: rgba(16,16,14,.9); border: 1px solid rgba(242,239,230,.35); color: var(--ink); box-shadow: 0 4px 14px rgba(0,0,0,.5); }
+.dstop b { font-weight: 800; font-size: 12px; letter-spacing: -.03em; line-height: 1; }
+.dstop span { font: 400 8.5px "JetBrains Mono", monospace; color: var(--mute); margin-top: 2px; }
+.dstop.best { background: var(--lime); border-color: var(--lime); color: #0b0b0a; box-shadow: 0 0 18px rgba(212,255,58,.45); }
+.dstop.best span { color: rgba(11,11,10,.65); }
+.deps.dest li { grid-template-columns: 1fr auto; }
+.deps.dest li.best .m { color: var(--lime); }
+.deps.dest .d b { white-space: normal; }
+.deps.dest .d span { display: block; margin-top: 3px; line-height: 1.5; }
+.view .head h1 { font-size: 40px; }
+#liveSub { margin-top: 2px; }
+@media (min-width: 900px) { .search { left: 20px; width: 380px; top: 24px; } .top { padding-left: 420px; } .sheet { top: 84px; } }
+
+/* Kartenmarker immer absolut positionieren (wie von MapLibre vorgesehen), sonst verrutschen sie */
+.maplibregl-marker.bus, .maplibregl-marker.me, .maplibregl-marker.target, .maplibregl-marker.stoplbl, .maplibregl-marker.dstop { position: absolute; top: 0; left: 0; }

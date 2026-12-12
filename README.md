@@ -2,9 +2,10 @@
 
 Live-Karte der RVV-Busse zwischen Uniklinikum und Stadtamhof (ca. ±2 km seitlich).
 
-- **In der Nähe:** liest einmal deinen Standort, zeigt die nächsten Busabfahrten der umliegenden Haltestellen (mit Fußweg). Jede Haltestelle auf der Karte lässt sich auch antippen.
-- **Tracker:** Abfahrt antippen → der Bus fährt live auf der Karte zu dir, mit Countdown, Haltestellen bis zu dir und „losgehen in … Min“.
-- **Alle Busse:** alle Busse, die gerade im Bereich unterwegs sind, nach Linie filterbar. Bus antippen → verfolgen.
+- **Suche oben:** „Wohin in Regensburg?“ – Ziel wählen, es wird kurz markiert, dazu die Bushaltestellen drumherum mit der Fahrzeit von dir aus („Universität 10 Min“). Antippen → den passenden Bus verfolgen.
+- **In deiner Nähe:** nächste Abfahrten der umliegenden Haltestellen, deine Lieblingslinien zuerst.
+- **Live-Karte:** alle Busse deiner Lieblingslinien fahren immer live auf der Karte, genau auf ihrer Strecke.
+- **Tracker:** Abfahrt antippen → Countdown, Halte bis zu dir, „losgehen in … Min“.
 
 ## Wie die Position entsteht
 Es gibt keine GPS-Daten der Busse. Die App lädt für jede Fahrt den kompletten Verlauf mit Linienweg und Echtzeit-Zeiten

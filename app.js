@@ -55,8 +55,8 @@
   }
   /* höchstens N Anfragen gleichzeitig */
   var queue = [], running = 0, MAXRUN = 4;
-  function limited(fn) {
-    return new Promise(function (res, rej) { queue.push([fn, res, rej]); pump(); });
+  function limited(fn, hi) {
+    return new Promise(function (res, rej) { queue[hi ? "unshift" : "push"]([fn, res, rej]); pump(); });
   }
   function pump() {
     while (running < MAXRUN && queue.length) {
@@ -258,8 +258,6 @@
   }
   map.on("zoom", busSize); map.on("load", busSize);
   mapReady.then(function () {
-    map.addSource("route", { type: "geojson", data: fc([]) });
-    map.addSource("routeDone", { type: "geojson", data: fc([]) });
     map.addSource("routeStops", { type: "geojson", data: fc([]) });
     map.addSource("stops", { type: "geojson", data: fc(window.STOPS.map(function (s) {
       return { type: "Feature", properties: { id: "de:09362:" + s[0], name: s[1] }, geometry: { type: "Point", coordinates: [s[2], s[3]] } };
@@ -267,12 +265,6 @@
     map.addLayer({ id: "stops", type: "circle", source: "stops", paint: {
       "circle-radius": ["interpolate", ["linear"], ["zoom"], 13, 1.4, 16, 3.5], "circle-color": "#0b0b0a",
       "circle-stroke-color": "rgba(242,239,230,.55)", "circle-stroke-width": 1 } });
-    map.addLayer({ id: "route-glow", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": "#d4ff3a", "line-width": 14, "line-blur": 12, "line-opacity": .35 } });
-    map.addLayer({ id: "route", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": "#d4ff3a", "line-width": 3.5 } });
-    map.addLayer({ id: "route-done", type: "line", source: "routeDone", layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": "rgba(242,239,230,.35)", "line-width": 2, "line-dasharray": [1, 2] } });
     map.addLayer({ id: "route-stops", type: "circle", source: "routeStops", paint: {
       "circle-radius": 4, "circle-color": "#0b0b0a", "circle-stroke-color": "#d4ff3a", "circle-stroke-width": 1.6 } });
 
@@ -332,7 +324,7 @@
   $("btnLocate").onclick = function () {
     if (me && inBounds([me.lon, me.lat], 0.01)) {
       setOrigin({ lon: me.lon, lat: me.lat, name: "deinem Standort" });
-      map.easeTo({ center: [me.lon, me.lat], zoom: 16 });
+      map.easeTo({ center: [me.lon, me.lat], zoom: 14.6 });
     } else startGeo();
   };
 
@@ -358,7 +350,8 @@
     origin = o;
     if (o.manual) showStop(o, false); else hideStop();
     if (mode !== "near") setMode("near");
-    map.easeTo({ center: [o.lon, o.lat], zoom: 15.6, offset: [0, -window.innerHeight * 0.18], duration: 900 });
+    else clearDest();
+    map.easeTo({ center: [o.lon, o.lat], zoom: 14.2, offset: [0, -window.innerHeight * 0.1], duration: 900 });
     loadNear();
   }
 
@@ -376,7 +369,7 @@
   function fetchStop(s, retry) {
     return limited(function () {
       return efa("XML_DM_REQUEST", { type_dm: "stop", name_dm: s.id, mode: "direct", useRealtime: 1, limit: 30, useProxFootSearch: 0 });
-    }).then(function (d) {
+    }, true).then(function (d) {
       var out = [];
       (d && d.stopEvents || []).forEach(function (e) {
         try {
@@ -497,7 +490,6 @@
   }
   function drawRoute(trip) {
     mapReady.then(function () {
-      map.getSource("route").setData(fc([line(trip.path)]));
       map.getSource("routeStops").setData(fc(trip.stops.map(function (s) {
         return { type: "Feature", properties: { name: s.name }, geometry: { type: "Point", coordinates: s.p } };
       })));
@@ -505,7 +497,7 @@
   }
   function clearRoute() {
     mapReady.then(function () {
-      ["route", "routeDone", "routeStops"].forEach(function (id) { map.getSource(id).setData(fc([])); });
+      map.getSource("routeStops").setData(fc([]));
     });
   }
 
@@ -553,21 +545,17 @@
       h += '<li class="' + cls.join(" ") + '">' + esc(s.name) + "<span>" + hm(new Date(s.t)) + "</span></li>";
     }
     if (h !== lastSeqHtml) { $("tSeq").innerHTML = h; lastSeqHtml = h; }
-
-    // gefahrener Teil der Strecke
-    if (pos && pos.state === "drive") {
-      var cut = [], c = trip.cum;
-      for (var k = 0; k < trip.path.length && c[k] < pos.d; k++) cut.push(trip.path[k]);
-      cut.push(pos.p);
-      if (cut.length > 1 && map.getSource("routeDone")) map.getSource("routeDone").setData(fc([line(cut)]));
-    }
   }
 
-  $("btnBack").onclick = function () { setMode(lastList); };
+  $("btnBack").onclick = function () { if (lastList === "dest" && destMarker) { setModeKeepDest(); } else setMode("near"); };
+  function setModeKeepDest() {
+    mode = "dest"; follow = null; clearTimeout(trackTimer); clearRoute(); lastSeqHtml = "";
+    $("vTrack").classList.add("hidden"); $("vDest").classList.remove("hidden");
+  }
 
   /* ---------- Alle Busse ---------- */
-  var allTimer = null, hidden = {}, freshLines = {};
-  function isHidden(l) { return hidden[l] !== undefined ? hidden[l] : (hasFavs() && favs.indexOf(l) < 0); }
+  var allTimer = null, freshLines = {};
+  function isHidden(l) { return !isFav(l); }
   function loadAll() {
     clearTimeout(allTimer);
     var since = efaDT(new Date(Date.now() - 12 * 60000)), now = Date.now();
@@ -610,31 +598,12 @@
   function id0(e) { return String(e.location.id).split(":").slice(0, 3).join(":"); }
   function active(tr, now) { return tr.stops && tr.start < now + 10 * 60000 && tr.end > now - 60000; }
 
-  function renderLines(vis) {
-    var by = {};
-    Object.keys(freshLines).forEach(function (l) { by[l] = 0; });
-    vis.forEach(function (tr) { by[tr.line] = (by[tr.line] || 0) + 1; });
-    var ls = Object.keys(by).sort(function (a, b) { return (isFav(b) ? 1 : 0) - (isFav(a) ? 1 : 0) || (parseInt(a, 10) || 999) - (parseInt(b, 10) || 999) || a.localeCompare(b); });
-    var shown = vis.filter(function (tr) { return !isHidden(tr.line); }).length;
-    $("allCount").innerHTML = shown + ' <span style="font-weight:300">' + (shown === 1 ? "Bus" : "Busse") + "</span>";
-    $("allSub").textContent = hasFavs() ? "Deine Linien zuerst · weitere Linien zum Einblenden antippen" : "Busse zwischen Uniklinikum und Stadtamhof";
-    var h = ls.map(function (l) {
-      return '<button class="chip' + (isHidden(l) ? " off" : "") + (hasFavs() && favs.indexOf(l) >= 0 ? " fav" : "") + '" data-l="' + esc(l) + '"><span class="badge">' + esc(l) + "</span>" + (isHidden(l) ? "" : by[l] || "…") + "</button>";
-    }).join("");
-    if ($("lines").innerHTML !== h) $("lines").innerHTML = h;
-  }
-  $("lines").onclick = function (e) {
-    var b = e.target.closest("[data-l]"); if (!b) return;
-    var l = b.getAttribute("data-l"); hidden[l] = !isHidden(l);
-    if (!hidden[l]) loadAll();
-  };
-
   /* ---------- Busmarker ---------- */
   function markerFor(tr) {
     var m = markers[tr.key];
     if (!m) {
       var el = document.createElement("div"); el.className = "bus";
-      el.innerHTML = '<span class="lead"></span><span class="dir"><svg class="bt" viewBox="0 0 64 240"><use href="#busTop"/></svg></span><span class="pill' + (String(tr.line).length > 2 ? " long" : "") + '">' + esc(tr.line) + "</span>";
+      el.innerHTML = '<span class="dir"><svg class="bt" viewBox="0 0 64 240"><use href="#busTop"/></svg></span><span class="pill' + (String(tr.line).length > 2 ? " long" : "") + '">' + esc(tr.line) + "</span>";
       el.onclick = function (ev) {
         ev.stopPropagation();
         var s0 = tr.stops, pos = locate(tr, Date.now());
@@ -648,7 +617,7 @@
         startTrack({ key: tr.key, line: tr.line, lineId: tr.lineId, tripCode: tr.tripCode, dest: tr.dest, stopId: st.id, stopName: st.name, stopP: st.p,
           plan: st.plan, real: st.t, refDT: tr.refDT, walk: me ? dist(st.p, [me.lon, me.lat]) : 0 });
       };
-      m = markers[tr.key] = { mk: new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([0, 0]).addTo(map), el: el, lead: el.firstChild, dir: el.children[1], cls: "" };
+      m = markers[tr.key] = { mk: new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([0, 0]).addTo(map), el: el, dir: el.firstChild, cls: "" };
     }
     return m;
   }
@@ -660,66 +629,24 @@
       var tr = trips[k];
       if (!tr.stops) return;
       var isSel = tr === sel && mode === "track";
-      if (mode === "near" && !isSel) return;
-      if (mode === "track" && !isSel) return;
+      if (!isSel && isHidden(tr.line)) return;
       var pos = locate(tr, now);
       if (!pos || pos.state === "done") return;
       if (pos.state === "wait" && !isSel && tr.start - now > 4 * 60000) return;
       if (!isSel && !inBounds(pos.p)) return;
-      if (mode === "all") vis.push(tr);
-      if (mode === "all" && isHidden(tr.line)) return;
+      vis.push(tr);
       want[k] = 1;
       var m = markerFor(tr);
       m.mk.setLngLat(pos.p);
       m.dir.style.transform = "rotate(" + pos.b + "deg)";
-      var cls = "bus" + (pos.state === "wait" ? " wait" : "") + (isSel ? " sel" : "");
+      var cls = "bus" + (pos.state === "wait" ? " wait" : "") + (isSel ? " sel" : mode === "track" ? " dim" : "");
       if (cls !== m.cls) { m.el.className = cls; m.cls = cls; }
       placed.push({ m: m, p: pos.p, fixed: isSel });
     });
-    declutter(placed);
-    Object.keys(markers).forEach(function (k) { if (!want[k]) { markers[k].mk.remove(); delete markers[k]; } });
-    if (mode === "all") renderLines(vis);
-  }
 
-  /* Busse, die sich auf dem Bildschirm überlappen (z. B. am Hauptbahnhof), sanft auseinanderschieben.
-     Eine feine Linie zeigt dann zur echten Position. */
-  var GOLD = 2.39996;
-  function declutter(list) {
-    var n = list.length; if (!n) return;
-    var L = curL;
-    var D = Math.max(24, L * 0.62), MAXO = D * 2.6;
-    var pts = list.map(function (o) { var q = map.project(o.p); return [q.x, q.y]; });
-    var t = list.map(function () { return [0, 0]; });
-    for (var it = 0; it < 14; it++) {
-      var moved = false;
-      for (var i = 0; i < n; i++) for (var j = i + 1; j < n; j++) {
-        var dx = (pts[i][0] + t[i][0]) - (pts[j][0] + t[j][0]), dy = (pts[i][1] + t[i][1]) - (pts[j][1] + t[j][1]);
-        if (Math.abs(dx) >= D || Math.abs(dy) >= D) continue;
-        var d = Math.sqrt(dx * dx + dy * dy);
-        if (d >= D) continue;
-        if (d < 0.5) { var ang = (i + j) * GOLD; dx = Math.cos(ang); dy = Math.sin(ang); d = 1; }
-        var push = (D - d) / d, wi = list[i].fixed ? 0 : list[j].fixed ? 1 : 0.5, wj = 1 - wi;
-        t[i][0] += dx * push * wi; t[i][1] += dy * push * wi;
-        t[j][0] -= dx * push * wj; t[j][1] -= dy * push * wj;
-        moved = true;
-      }
-      if (!moved) break;
-    }
-    list.forEach(function (o, i) {
-      var m = o.m, tx = t[i][0], ty = t[i][1], r = Math.sqrt(tx * tx + ty * ty);
-      if (r > MAXO) { tx *= MAXO / r; ty *= MAXO / r; }
-      var ox = m.ox || 0, oy = m.oy || 0;
-      ox += (tx - ox) * 0.18; oy += (ty - oy) * 0.18;           // weich nachziehen, kein Zittern
-      if (Math.abs(ox) < 0.3 && Math.abs(oy) < 0.3) { ox = 0; oy = 0; }
-      m.ox = ox; m.oy = oy;
-      m.mk.setOffset([ox, oy]);
-      var len = Math.sqrt(ox * ox + oy * oy);
-      if (len > 6) {
-        m.lead.style.display = "block";
-        m.lead.style.width = len.toFixed(1) + "px";
-        m.lead.style.transform = "rotate(" + (Math.atan2(-oy, -ox) * 180 / Math.PI).toFixed(1) + "deg)";
-      } else m.lead.style.display = "none";
-    });
+    Object.keys(markers).forEach(function (k) { if (!want[k]) { markers[k].mk.remove(); delete markers[k]; } });
+    var lv = vis.length + (vis.length === 1 ? " Bus" : " Busse") + (hasFavs() ? " deiner Linien" : "") + " gerade live auf der Karte";
+    if ($("liveSub").textContent !== lv) $("liveSub").textContent = lv;
   }
 
   /* ---------- Modus ---------- */
@@ -727,20 +654,16 @@
   function setMode(m) {
     mode = m;
     $("vNear").classList.toggle("hidden", m !== "near");
-    $("vAll").classList.toggle("hidden", m !== "all");
+    $("vDest").classList.toggle("hidden", m !== "dest");
     $("vTrack").classList.toggle("hidden", m !== "track");
     $("sheet").classList.remove("tall");
     if (m !== "track") {
       lastList = m;
       follow = null; clearTimeout(trackTimer); clearRoute(); lastSeqHtml = "";
     }
-    if (m === "all") {
-      loadAll();
-      map.fitBounds(BOUNDS, { padding: window.innerWidth >= 900 ? { top: 40, bottom: 40, left: 420, right: 40 } : { top: 80, bottom: window.innerHeight * 0.42, left: 10, right: 10 }, duration: 900 });
-    } else clearTimeout(allTimer);
+    if (m !== "dest" && m !== "track") clearDest();
     if (m === "near") { renderNear(); loadNear(); }
   }
-  document.querySelectorAll(".tab").forEach(function (b) { b.onclick = function () { setMode(b.getAttribute("data-mode")); }; });
   $("grip").onclick = function () { $("sheet").classList.toggle("tall"); };
 
   /* ---------- Takt ---------- */
@@ -758,7 +681,8 @@
   setInterval(function () { if (mode === "near") renderNear(); }, 15000);
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) return;
-    if (mode === "near") loadNear(); else if (mode === "all") loadAll(); else refreshTrack();
+    loadAll();
+    if (mode === "near") loadNear(); else if (mode === "track") refreshTrack();
   });
 
   /* ---------- Linien auswählen (beim ersten Start, später über „Linien“) ---------- */
@@ -779,9 +703,8 @@
     $("pickGo").onclick = function () {
       favs = LINES.filter(function (l) { return sel[l]; });
       localStorage.setItem("rebu.favs", JSON.stringify(favs));
-      hidden = {};
       $("picker").classList.add("hidden");
-      nearList = []; if (mode === "near") loadNear(); else if (mode === "all") loadAll();
+      nearList = []; if (mode === "near") loadNear(); loadAll();
     };
     draw();
     $("picker").classList.remove("hidden");
@@ -789,6 +712,159 @@
   $("btnLines").onclick = openPicker;
   if (favs === null) openPicker();
 
+  /* ---------- Suche: Wohin in Regensburg? ---------- */
+  var CITY = [[11.98, 48.95], [12.22, 49.07]];
+  var qTimer = null, qSeq = 0, sugg = [];
+  var TYPES = { stop: "Haltestelle", poi: "Ort", street: "Straße", singlehouse: "Adresse", address: "Adresse", suburb: "Stadtteil" };
+  $("q").addEventListener("input", function () {
+    var v = this.value.trim();
+    $("qClear").classList.toggle("hidden", !v);
+    clearTimeout(qTimer);
+    if (v.length < 2) { $("sugg").classList.add("hidden"); return; }
+    qTimer = setTimeout(function () { search(v); }, 280);
+  });
+  $("q").addEventListener("keydown", function (e) { if (e.key === "Enter" && sugg[0]) { e.preventDefault(); pick(0); } });
+  $("qClear").onclick = function () { $("q").value = ""; this.classList.add("hidden"); $("sugg").classList.add("hidden"); if (mode === "dest") setMode("near"); };
+  function search(v) {
+    var my = ++qSeq;
+    efa("XML_STOPFINDER_REQUEST", { type_sf: "any", name_sf: "Regensburg " + v, anyMaxSizeHitList: 15 }).then(function (d) {
+      if (my !== qSeq) return;
+      var seen = {};
+      sugg = (d.locations || []).filter(function (l) {
+        if (!l.coord || !l.name) return false;
+        var p = ll(l.coord);
+        if (p[0] < CITY[0][0] || p[0] > CITY[1][0] || p[1] < CITY[0][1] || p[1] > CITY[1][1]) return false;
+        var n = l.name.replace(/^Regensburg,\s*/, "");
+        if (seen[n]) return false; seen[n] = 1; return true;
+      }).slice(0, 7).map(function (l) {
+        return { name: l.name.replace(/^Regensburg,\s*/, ""), type: TYPES[l.type] || "Ort", p: ll(l.coord), stopId: l.type === "stop" ? l.id : null };
+      });
+      $("sugg").innerHTML = sugg.length ? sugg.map(function (s, i) {
+        return '<li data-i="' + i + '"><b>' + esc(s.name) + '</b><span class="mono">' + s.type + "</span></li>";
+      }).join("") : '<li class="none mono">Nichts gefunden</li>';
+      $("sugg").classList.remove("hidden");
+    }).catch(function () { if (my === qSeq) { $("sugg").innerHTML = '<li class="none mono">Suche gerade nicht erreichbar</li>'; $("sugg").classList.remove("hidden"); } });
+  }
+  $("sugg").onclick = function (e) { var li = e.target.closest("li[data-i]"); if (li) pick(+li.getAttribute("data-i")); };
+  function pick(i) {
+    var s = sugg[i]; if (!s) return;
+    $("q").value = s.name; $("q").blur();
+    $("sugg").classList.add("hidden");
+    showDest(s);
+  }
+
+  var destMarker = null, destStopMarkers = [], destSeq = 0;
+  function clearDest() {
+    if (destMarker) { destMarker.remove(); destMarker = null; }
+    destStopMarkers.forEach(function (m) { m.remove(); }); destStopMarkers = [];
+  }
+  function from() {
+    if (me && inBounds([me.lon, me.lat], 0.03)) return { lon: me.lon, lat: me.lat, label: "von hier" };
+    return { lon: origin ? origin.lon : FALLBACK.lon, lat: origin ? origin.lat : FALLBACK.lat, label: "ab " + (origin && origin.manual ? origin.name : FALLBACK.name) };
+  }
+
+  function showDest(s) {
+    var my = ++destSeq;
+    hideStop();
+    setMode("dest");
+    $("dName").textContent = s.name;
+    var f = from();
+    $("dSub").textContent = "Fahrzeit " + f.label + " mit dem nächsten Bus";
+    $("dList").innerHTML = '<li class="empty">Suche Haltestellen und Verbindungen …</li>';
+    // Ziel kurz markieren
+    var el = document.createElement("div"); el.className = "target"; el.innerHTML = "<i></i><i></i><b></b>";
+    destMarker = new maplibregl.Marker({ element: el }).setLngLat(s.p).addTo(map);
+    var b = [[Math.min(f.lon, s.p[0]), Math.min(f.lat, s.p[1])], [Math.max(f.lon, s.p[0]), Math.max(f.lat, s.p[1])]];
+    map.fitBounds(b, { padding: { top: 150, bottom: window.innerHeight * 0.36 + 40, left: 60, right: 60 }, maxZoom: 15.5, duration: 1000 });
+
+    // Haltestellen im Umkreis des Ziels: eigene Liste + RVV-Umkreissuche (die liefert nicht immer alle)
+    var local = window.STOPS.map(function (x) { var p = [x[2], x[3]]; return { id: "de:09362:" + x[0], name: x[1], p: p, dist: dist(s.p, p) }; })
+      .filter(function (x) { return x.dist < 750; });
+    efa("XML_COORD_REQUEST", { coord: s.p[0] + ":" + s.p[1] + ":WGS84[dd.ddddd]", inclFilter: 1, type_1: "STOP", radius_1: 750 }).then(function (d) {
+      return (d.locations || []).filter(function (l) { return (l.productClasses || []).some(function (c) { return BUS_CLASSES[c]; }); })
+        .map(function (l) { return { id: l.id, name: l.name, p: ll(l.coord), dist: dist(s.p, ll(l.coord)) }; });
+    }).catch(function () { return []; }).then(function (remote) {
+      var seen = {};
+      return remote.concat(local).filter(function (x) { if (seen[x.id]) return false; seen[x.id] = 1; return true; });
+    }).then(function (stops) {
+      if (my !== destSeq) return;
+      stops.sort(function (a, b) { return a.dist - b.dist; });
+      if (s.stopId) { stops = stops.filter(function (x) { return x.id !== s.stopId; }); stops.unshift({ id: s.stopId, name: s.name, p: s.p, dist: 0 }); }
+      stops = stops.slice(0, 4);
+      if (!stops.length) { $("dList").innerHTML = '<li class="empty">Keine Bushaltestelle in der Nähe gefunden.</li>'; return; }
+      var rows = stops.map(function (st) { return { st: st, j: null, done: false }; });
+      renderDest(rows);
+      rows.forEach(function (r) {
+        limited(function () {
+          return efa("XML_TRIP_REQUEST2", { type_origin: "coord", name_origin: f.lon.toFixed(5) + ":" + f.lat.toFixed(5) + ":WGS84[dd.ddddd]",
+            type_destination: "stop", name_destination: r.st.id, calcNumberOfTrips: 3, useRealtime: 1 });
+        }, true).then(function (d) {
+          r.j = bestJourney(d.journeys || []);
+        }).catch(function () {}).then(function () { r.done = true; if (my === destSeq) renderDest(rows); });
+      });
+    });
+  }
+
+  function legTime(pt, kind) { return parseTime(pt[kind + "TimeEstimated"]) || parseTime(pt[kind + "TimePlanned"]); }
+  function bestJourney(js) {
+    var best = null;
+    js.forEach(function (j) {
+      var legs = j.legs || []; if (!legs.length) return;
+      var arr = legTime(legs[legs.length - 1].destination, "arrival");
+      if (!arr || arr < Date.now()) return;
+      // nur Verbindungen, die man noch schafft
+      var start = legTime(legs[0].origin, "departure");
+      if (start && start < Date.now() - 60000) return;
+      var bus = null, walk = 0;
+      legs.forEach(function (l) {
+        var t = l.transportation || {}, cls = t.product && t.product.class;
+        if (cls === 99 || cls === 100 || !t.number) walk += l.duration || 0;
+        else if (!bus) bus = l;
+      });
+      if (!best || arr < best.arr) best = { arr: arr, bus: bus, walk: walk, changes: legs.filter(function (l) { var t = l.transportation || {}; return t.number; }).length - 1 };
+    });
+    return best;
+  }
+
+  function renderDest(rows) {
+    var now = Date.now();
+    destStopMarkers.forEach(function (m) { m.remove(); }); destStopMarkers = [];
+    var order = rows.slice().sort(function (a, b) { return (a.j ? a.j.arr : 9e15) - (b.j ? b.j.arr : 9e15); });
+    var bestArr = order[0] && order[0].j ? order[0].j.arr : null;
+    $("dList").innerHTML = order.map(function (r, i) {
+      var st = r.st, j = r.j, m = j ? Math.max(1, Math.round((j.arr - now) / 60000)) : null;
+      var walkEnd = st.dist > 40 ? " · dann " + Math.max(1, Math.round(st.dist / WALK)) + " Min zu Fuß" : "";
+      var det;
+      if (!r.done) det = "rechne …";
+      else if (!j) det = "Gerade keine Verbindung";
+      else if (!j.bus) det = "Zu Fuß schneller" + walkEnd;
+      else det = "Linie " + esc(j.bus.transportation.number) + " ab " + esc(j.bus.origin.name || "") + " " + hm(new Date(legTime(j.bus.origin, "departure"))) +
+        (j.changes > 0 ? " · " + j.changes + "× umsteigen" : "") + walkEnd;
+      // Schild auf der Karte
+      var el = document.createElement("div"); el.className = "dstop" + (j && j.arr === bestArr ? " best" : "");
+      el.innerHTML = "<b>" + (m != null ? m + " Min" : r.done ? "–" : "…") + "</b>" + (j && j.arr === bestArr ? "<span>" + esc(st.name) + "</span>" : "");
+      el.onclick = (function (rr) { return function (ev) { ev.stopPropagation(); if (rr.j && rr.j.bus) trackLeg(rr.j.bus); }; })(r);
+      destStopMarkers.push(new maplibregl.Marker({ element: el, anchor: "bottom", offset: [0, -4] }).setLngLat(st.p).addTo(map));
+      return '<li data-i="' + rows.indexOf(r) + '"' + (j && j.arr === bestArr ? ' class="best"' : "") + '><div class="d"><b>' + esc(st.name) + "</b><span>" + det + "</span></div>" +
+        '<div class="m num">' + (m != null ? m + "<small>Min</small>" : '<small>' + (r.done ? "–" : "…") + "</small>") + "</div></li>";
+    }).join("");
+    $("dList").onclick = function (e) {
+      var li = e.target.closest("li[data-i]"); if (!li) return;
+      var r = rows[+li.getAttribute("data-i")]; if (r && r.j && r.j.bus) trackLeg(r.j.bus);
+    };
+  }
+
+  /* Bus einer Verbindung verfolgen */
+  function trackLeg(l) {
+    var t = l.transportation, o = l.origin, plan = parseTime(o.departureTimePlanned), dt = efaDT(new Date(plan));
+    var stopId = (o.parent && o.parent.id && o.parent.id.indexOf("de:") === 0) ? o.parent.id : String(o.id).split(":").slice(0, 3).join(":");
+    var p = ll(o.coord || [0, 0]), f = from();
+    startTrack({ key: tripKey(t, dt), line: t.number, lineId: t.id, tripCode: t.properties && t.properties.tripCode, dest: cleanDest(t.destination && t.destination.name),
+      stopId: stopId, stopName: o.parent && o.parent.name || o.name, stopP: p, walk: dist([f.lon, f.lat], p), plan: plan, real: legTime(o, "departure"), refDT: dt });
+  }
+  $("btnDestBack").onclick = function () { $("q").value = ""; $("qClear").classList.add("hidden"); setMode("near"); };
+
   requestAnimationFrame(frame);
   startGeo();
+  loadAll();
 })();
