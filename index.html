@@ -44,8 +44,8 @@
 <div class="dots" aria-hidden="true"></div>
 
 <header class="top">
-  <div class="brand"><b>ReBu Radar</b><span>Regensburg · RVV live</span></div>
-  <div class="tr"><div class="clock mono" id="clock">--:--</div><button class="mini mono" id="btnLines">Linien</button></div>
+  <div class="brand"><b>ReBu Radar</b></div>
+  <div class="tr"><button class="mini mono" id="btnLines">Linien</button></div>
 </header>
 
 <div class="search" id="search">
@@ -54,6 +54,8 @@
   <button id="qClear" class="hidden" aria-label="Suche leeren">×</button>
   <ul class="sugg hidden" id="sugg"></ul>
 </div>
+
+<div class="spots" id="spots"></div>
 
 <div class="fab">
   <button id="btnLocate" title="Mein Standort" aria-label="Mein Standort">
@@ -67,7 +69,7 @@
   <!-- Abfahrten -->
   <div class="view" id="vNear">
     <div class="head">
-      <h1>In deiner Nähe</h1>
+      <h1>In der Nähe</h1>
       <p class="sub mono" id="nearSub">Standort wird gesucht …</p>
       <p class="sub mono" id="liveSub"></p>
     </div>
@@ -78,7 +80,7 @@
   <div class="view hidden" id="vDest">
     <button class="back mono" id="btnDestBack">← zurück</button>
     <div class="head">
-      <p class="kick mono">Ziel</p>
+      <p class="kick mono">Ziel <button class="spotbtn mono" id="btnSpot">☆ Als Spot merken</button></p>
       <h1 id="dName">–</h1>
       <p class="sub mono" id="dSub">–</p>
     </div>

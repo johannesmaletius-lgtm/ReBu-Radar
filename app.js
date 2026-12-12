@@ -194,7 +194,7 @@
     for (var i = 0; i < s.length - 1; i++) {
       if (t < s[i + 1].t) {
         var f = (t - s[i].t) / (s[i + 1].t - s[i].t);
-        f = 0.35 * f + 0.65 * (f * f * (3 - 2 * f));      // anfahren und abbremsen
+        f = 0.85 * f + 0.15 * (f * f * (3 - 2 * f));      // gleichmäßig, nur ganz sanft anfahren/abbremsen
         var d = s[i].d + (s[i + 1].d - s[i].d) * f, q = pointAt(trip, d);
         return { state: "drive", seg: i, f: f, p: q.p, b: q.b, d: d };
       }
@@ -249,8 +249,8 @@
   var map = new maplibregl.Map({
     container: "map",
     style: mapStyle(),
-    bounds: BOUNDS, maxBounds: [[BOUNDS[0][0] - 0.02, BOUNDS[0][1] - 0.012], [BOUNDS[1][0] + 0.02, BOUNDS[1][1] + 0.012]],
-    minZoom: 12.5, maxZoom: 18.5, attributionControl: { compact: false }, pitchWithRotate: false, dragRotate: false
+    bounds: BOUNDS, maxBounds: [[BOUNDS[0][0] - 0.16, BOUNDS[0][1] - 0.09], [BOUNDS[1][0] + 0.16, BOUNDS[1][1] + 0.09]],
+    minZoom: 10.5, maxZoom: 18.5, attributionControl: { compact: false }, pitchWithRotate: false, dragRotate: false
   });
   map.touchZoomRotate.disableRotation();
 
@@ -259,7 +259,8 @@
   var curL = 40;
   function busSize() {
     var mpp = 40075016 * Math.cos(map.getCenter().lat * Math.PI / 180) / (512 * Math.pow(2, map.getZoom()));
-    var L = Math.max(30, Math.min(64, 12 / mpp * 1.7));
+    var z = map.getZoom(), lo = z >= 13 ? 30 : Math.max(16, 30 - (13 - z) * 8);  // weit draußen kleiner
+    var L = Math.max(lo, Math.min(64, 12 / mpp * 1.7));
     curL = L;
     document.documentElement.style.setProperty("--busL", L.toFixed(1) + "px");
     
@@ -270,12 +271,15 @@
     map.addSource("stops", { type: "geojson", data: fc(window.STOPS.map(function (s) {
       return { type: "Feature", properties: { id: "de:09362:" + s[0], name: s[1] }, geometry: { type: "Point", coordinates: [s[2], s[3]] } };
     })) });
-    map.addLayer({ id: "stops", type: "circle", source: "stops", paint: {
+    map.addLayer({ id: "stops", type: "circle", source: "stops", minzoom: 12, paint: {
       "circle-radius": ["interpolate", ["linear"], ["zoom"], 13, 1.4, 16, 3.5], "circle-color": "#0b0b0a",
       "circle-stroke-color": "rgba(242,239,230,.55)", "circle-stroke-width": 1 } });
     map.addSource("walk", { type: "geojson", data: fc([]) });
     map.addSource("ride", { type: "geojson", data: fc([]) });
     map.addSource("approach", { type: "geojson", data: fc([]) });
+    map.addSource("full", { type: "geojson", data: fc([]) });
+    map.addLayer({ id: "full", type: "line", source: "full", layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": "#d4ff3a", "line-width": 2, "line-opacity": .32 } });
     map.addLayer({ id: "ride", type: "line", source: "ride", layout: { "line-cap": "round", "line-join": "round" },
       paint: { "line-color": "rgba(242,239,230,.55)", "line-width": 3 } });
     map.addLayer({ id: "walk", type: "line", source: "walk", layout: { "line-cap": "round", "line-join": "round" },
@@ -285,7 +289,7 @@
     map.addLayer({ id: "approach", type: "line", source: "approach", layout: { "line-cap": "round", "line-join": "round" },
       paint: { "line-color": "#d4ff3a", "line-width": 3.5 } });
     map.addLayer({ id: "route-stops", type: "circle", source: "routeStops", paint: {
-      "circle-radius": 4, "circle-color": "#0b0b0a", "circle-stroke-color": "#d4ff3a", "circle-stroke-width": 1.6 } });
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 1.8, 16, 4], "circle-color": "#0b0b0a", "circle-stroke-color": "#d4ff3a", "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 12, 1, 16, 1.6] } });
 
     // unsichtbare, größere Trefferfläche, damit man die kleinen Punkte gut antippen kann
     map.addLayer({ id: "stops-hit", type: "circle", source: "stops", paint: { "circle-radius": 14, "circle-opacity": 0 } });
@@ -517,7 +521,8 @@
     mapReady.then(function () {
       if (!follow || follow.trip !== trip) return;
       var mi = myStopIndex(trip), ei = exitIndex(trip);
-      var shown = trip.stops.filter(function (s, i) { return i === mi || i === ei; });
+      var shown = trip.stops;
+      map.getSource("full").setData(fc(trip.path ? [line(trip.path)] : []));
       map.getSource("routeStops").setData(fc(shown.map(function (s) {
         return { type: "Feature", properties: { name: s.name }, geometry: { type: "Point", coordinates: s.p } };
       })));
@@ -528,7 +533,7 @@
   }
   function clearRoute() {
     mapReady.then(function () {
-      ["routeStops", "ride", "walk", "approach"].forEach(function (id) { map.getSource(id).setData(fc([])); });
+      ["routeStops", "ride", "walk", "approach", "full"].forEach(function (id) { map.getSource(id).setData(fc([])); });
     });
   }
 
@@ -661,7 +666,7 @@
         startTrack({ key: tr.key, line: tr.line, lineId: tr.lineId, tripCode: tr.tripCode, dest: tr.dest, stopId: st.id, stopName: st.name, stopP: st.p,
           plan: st.plan, real: st.t, refDT: tr.refDT, walk: me ? dist(st.p, [me.lon, me.lat]) : 0 });
       };
-      m = markers[tr.key] = { mk: new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([0, 0]).addTo(map), el: el, eta: el.firstChild, dir: el.children[1], cls: "" };
+      m = markers[tr.key] = { mk: new maplibregl.Marker({ element: el, anchor: "center", subpixelPositioning: true }).setLngLat([0, 0]).addTo(map), el: el, eta: el.firstChild, dir: el.children[1], cls: "" };
     }
     return m;
   }
@@ -701,6 +706,8 @@
     $("vDest").classList.toggle("hidden", m !== "dest");
     $("vTrack").classList.toggle("hidden", m !== "track");
     $("sheet").classList.remove("tall"); $("sheet").scrollTop = 0;
+    document.documentElement.style.setProperty("--sheet-h", m === "near" ? "19vh" : "36vh");
+    $("spots").classList.toggle("hidden", m !== "near");
     if (m !== "track") {
       lastList = m;
       follow = null; clearTimeout(trackTimer); clearRoute(); lastSeqHtml = "";
@@ -718,7 +725,6 @@
     if (now - lastUi > 250) {
       lastUi = now;
       if (mode === "track" && follow) renderTrack(now);
-      var d = new Date(); $("clock").textContent = hm(d) + ":" + pad(d.getSeconds());
     }
     requestAnimationFrame(frame);
   }
@@ -790,6 +796,33 @@
     }).catch(function () { if (my === qSeq) { $("sugg").innerHTML = '<li class="none mono">Suche gerade nicht erreichbar</li>'; $("sugg").classList.remove("hidden"); } });
   }
   $("sugg").onclick = function (e) { var li = e.target.closest("li[data-i]"); if (li) pick(+li.getAttribute("data-i")); };
+  /* ---------- Lieblings-Spots (nur lokal im Browser gespeichert) ---------- */
+  var spots = [];
+  try { spots = JSON.parse(localStorage.getItem("rebu.spots") || "[]"); } catch (e) {}
+  function saveSpots() { try { localStorage.setItem("rebu.spots", JSON.stringify(spots)); } catch (e) {} drawSpots(); }
+  function spotIdx(s) { for (var i = 0; i < spots.length; i++) if (spots[i].name === s.name && dist(spots[i].p, s.p) < 30) return i; return -1; }
+  function drawSpots() {
+    $("spots").innerHTML = spots.map(function (s, i) { return '<button class="spot" data-i="' + i + '">★ ' + esc(s.name) + "</button>"; }).join("");
+    $("spots").style.display = spots.length ? "" : "none";
+  }
+  $("spots").onclick = function (e) {
+    var b = e.target.closest(".spot"); if (!b) return;
+    var s = spots[+b.getAttribute("data-i")]; if (!s) return;
+    $("q").value = s.name; showDest({ name: s.name, p: s.p, stopId: s.stopId });
+  };
+  function syncSpotBtn() {
+    var on = curDest && spotIdx(curDest) >= 0;
+    $("btnSpot").textContent = on ? "★ Spot gemerkt" : "☆ Als Spot merken";
+    $("btnSpot").classList.toggle("on", !!on);
+  }
+  $("btnSpot").onclick = function () {
+    if (!curDest) return;
+    var i = spotIdx(curDest);
+    if (i >= 0) spots.splice(i, 1); else spots.push({ name: curDest.name, p: curDest.p, stopId: curDest.stopId || null });
+    saveSpots(); syncSpotBtn();
+  };
+  drawSpots();
+
   function pick(i) {
     var s = sugg[i]; if (!s) return;
     $("q").value = s.name; $("q").blur();
@@ -812,7 +845,7 @@
   function showDest(s) {
     hideStop();
     setMode("dest");
-    curDest = s;
+    curDest = s; syncSpotBtn();
     $("dName").textContent = s.name;
     var f = from();
     var el = document.createElement("div"); el.className = "target"; el.innerHTML = "<i></i><i></i><b></b>";
