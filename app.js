@@ -250,7 +250,7 @@
     container: "map",
     style: mapStyle(),
     bounds: BOUNDS, maxBounds: [[BOUNDS[0][0] - 0.16, BOUNDS[0][1] - 0.09], [BOUNDS[1][0] + 0.16, BOUNDS[1][1] + 0.09]],
-    minZoom: 10.5, maxZoom: 18.5, attributionControl: { compact: false }, pitchWithRotate: false, dragRotate: false
+    minZoom: 10.5, maxZoom: 18.5, attributionControl: false, pitchWithRotate: false, dragRotate: false
   });
   map.touchZoomRotate.disableRotation();
 
@@ -705,8 +705,8 @@
     $("vNear").classList.toggle("hidden", m !== "near");
     $("vDest").classList.toggle("hidden", m !== "dest");
     $("vTrack").classList.toggle("hidden", m !== "track");
-    $("sheet").classList.remove("tall"); $("sheet").scrollTop = 0;
-    document.documentElement.style.setProperty("--sheet-h", m === "near" ? "19vh" : "36vh");
+    $("sheet").scrollTop = 0;
+    snapSheet(m === "near" ? "low" : "mid");
     $("spots").classList.toggle("hidden", m !== "near");
     if (m !== "track") {
       lastList = m;
@@ -715,7 +715,67 @@
     if (m !== "dest" && m !== "track") clearDest();
     if (m === "near") { renderNear(); loadNear(); }
   }
-  $("grip").onclick = function () { $("sheet").classList.toggle("tall"); };
+
+  /* ---------- Swipe-Sheet wie in Apple-Apps: ganz unten · Mitte · groß ---------- */
+  var sheetPos = "low", sheetH = 0;
+  function wideScreen() { return window.innerWidth >= 900; }
+  function detents() {
+    var H = window.innerHeight;
+    return { peek: 86, low: Math.round(Math.max(150, H * 0.19)), mid: Math.round(H * 0.42), full: Math.round(H * 0.86) };
+  }
+  function setSheetH(px, anim) {
+    var sh = $("sheet");
+    sh.style.transition = anim ? "" : "none";
+    sheetH = px;
+    sh.style.height = px + "px";
+    document.documentElement.style.setProperty("--sheet-h", px + "px");
+  }
+  function snapSheet(pos) {
+    if (wideScreen()) { $("sheet").style.height = ""; document.documentElement.style.removeProperty("--sheet-h"); return; }
+    sheetPos = pos;
+    setSheetH(detents()[pos], true);
+    $("sheet").classList.toggle("peek", pos === "peek");
+  }
+  window.addEventListener("resize", function () { snapSheet(sheetPos); });
+  $("grip").onclick = function () { snapSheet(sheetPos === "full" ? "low" : sheetPos === "peek" ? "low" : sheetPos === "low" ? "mid" : "full"); };
+  (function () {
+    var sh = $("sheet"), y0 = 0, h0 = 0, t0 = 0, drag = null, lastY = 0, lastT = 0, v = 0;
+    function onStart(y, target) {
+      if (wideScreen()) return;
+      y0 = lastY = y; h0 = sheetH; t0 = lastT = Date.now(); v = 0; drag = null;
+      sh._handle = !!target.closest(".grip, .head, .kick, .back");
+    }
+    function onMove(y, e) {
+      if (wideScreen() || drag === false) return;
+      var dy = y - y0;
+      if (drag === null) {
+        if (Math.abs(dy) < 6) return;
+        drag = sh._handle || (dy > 0 && sh.scrollTop <= 0) || (dy < 0 && sheetPos !== "full");
+        if (!drag) return;
+      }
+      if (e.cancelable) e.preventDefault();
+      var d = detents(), nh = Math.min(d.full + 30, Math.max(d.peek - 30, h0 - dy));
+      var now = Date.now(); v = (lastY - y) / Math.max(1, now - lastT); lastY = y; lastT = now;
+      setSheetH(nh, false);
+    }
+    function onEnd() {
+      if (!drag) { drag = null; return; }
+      drag = null;
+      var d = detents(), target = sheetH + v * 220;   // Schwung mitnehmen
+      var best = "low", bd = Infinity;
+      Object.keys(d).forEach(function (k) { var x = Math.abs(d[k] - target); if (x < bd) { bd = x; best = k; } });
+      snapSheet(best);
+    }
+    sh.addEventListener("touchstart", function (e) { onStart(e.touches[0].clientY, e.target); }, { passive: true });
+    sh.addEventListener("touchmove", function (e) { onMove(e.touches[0].clientY, e); }, { passive: false });
+    sh.addEventListener("touchend", onEnd);
+    sh.addEventListener("touchcancel", onEnd);
+    var md = false;
+    sh.addEventListener("mousedown", function (e) { if (!e.target.closest(".grip, .head, .kick")) return; md = true; onStart(e.clientY, e.target); e.preventDefault(); });
+    window.addEventListener("mousemove", function (e) { if (md) onMove(e.clientY, e); });
+    window.addEventListener("mouseup", function () { if (md) { md = false; onEnd(); } });
+  })();
+  snapSheet(mode === "near" ? "low" : "mid");
 
   /* ---------- Takt ---------- */
   var lastUi = 0;
@@ -757,9 +817,11 @@
       nearList = []; if (mode === "near") loadNear(); loadAll();
     };
     draw();
+    $("pickKick").textContent = favs === null ? "Willkommen" : "Einstellungen";
     $("picker").classList.remove("hidden");
   }
   $("btnLines").onclick = openPicker;
+  $("picker").addEventListener("click", function (e) { if (e.target === this && favs !== null) this.classList.add("hidden"); });
   if (favs === null) openPicker();
 
   /* ---------- Suche: Wohin in Regensburg? ---------- */

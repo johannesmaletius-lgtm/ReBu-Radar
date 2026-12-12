@@ -60,7 +60,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   overflow-y: auto; overscroll-behavior: contain;
   transition: height .35s cubic-bezier(.2,.8,.2,1);
 }
-.sheet.tall { height: 72vh; }
+
 .grip { width: 38px; height: 4px; border-radius: 4px; background: var(--faint); margin: 2px auto 10px; cursor: pointer; }
 
 .tabs { display: flex; gap: 18px; margin-bottom: 14px; }
@@ -159,7 +159,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 @media (min-width: 900px) {
   :root { --sheet-h: 100vh; }
   .sheet { left: 20px; right: auto; top: 96px; bottom: 20px; height: auto; width: 380px; border-radius: 22px; border: 1px solid var(--faint); }
-  .sheet.tall { height: auto; }
+
   .grip { display: none; }
   .fab { bottom: 28px; }
   .maplibregl-ctrl-bottom-right { bottom: 0; }
@@ -283,3 +283,14 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .spotbtn { font-size: 9.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--mute); background: none; border: 1px solid var(--faint); border-radius: 99px; padding: 4px 9px; cursor: pointer; }
 .spotbtn.on { color: var(--lime); border-color: var(--lime); }
 @media (min-width: 900px) { .spots { left: 20px; width: 380px; top: 84px; padding: 0; flex-wrap: wrap; } }
+
+/* Swipe-Sheet */
+.sheet { transition: height .42s cubic-bezier(.2,.9,.25,1); will-change: height; }
+.sheet .grip { width: 40px; height: 5px; margin: 0 auto 12px; padding: 0; background: rgba(242,239,230,.28); box-shadow: 0 0 0 14px transparent; }
+.sheet .grip, .sheet .head, .sheet .kick { touch-action: none; }
+.sheet.peek .head .sub { display: none; }
+.fab, .maplibregl-ctrl-bottom-right { transition: bottom .42s cubic-bezier(.2,.9,.25,1); }
+
+.credits { margin: 18px 0 0; font-size: 9px; line-height: 1.7; color: var(--mute); text-align: center; }
+.credits a { color: var(--mute); text-decoration: underline; text-underline-offset: 2px; }
+.pbox { max-height: 92vh; overflow-y: auto; overscroll-behavior: contain; }
