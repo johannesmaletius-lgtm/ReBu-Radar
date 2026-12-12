@@ -864,7 +864,21 @@
   $("sugg").onclick = function (e) { var li = e.target.closest("li[data-i]"); if (li) pick(+li.getAttribute("data-i")); };
   /* ---------- Lieblings-Spots (nur lokal im Browser gespeichert) ---------- */
   var spots = [];
-  try { spots = JSON.parse(localStorage.getItem("rebu.spots") || "[]"); } catch (e) {}
+  // Start-Spots (öffentliche Orte); nur beim ersten Mal, danach entscheidest du selbst
+  var DEFAULT_SPOTS = [
+    { name: "Hauptbahnhof", p: [12.09962, 49.01167], stopId: "de:09362:11090" },
+    { name: "Universität", p: [12.09203, 48.99868], stopId: "de:09362:14080" },
+    { name: "Sportzentrum Uni Regensburg", p: [12.09785, 48.99278], stopId: null }
+  ];
+  try {
+    var rawSpots = localStorage.getItem("rebu.spots");
+    spots = rawSpots ? JSON.parse(rawSpots) : DEFAULT_SPOTS.slice();
+    if (!localStorage.getItem("rebu.spotsSeeded")) {   // bestehende Spots ergänzen, einmalig
+      DEFAULT_SPOTS.forEach(function (d) { if (!spots.some(function (s) { return s.name === d.name; })) spots.push(d); });
+      localStorage.setItem("rebu.spotsSeeded", "1");
+      localStorage.setItem("rebu.spots", JSON.stringify(spots));
+    }
+  } catch (e) { spots = DEFAULT_SPOTS.slice(); }
   function saveSpots() { try { localStorage.setItem("rebu.spots", JSON.stringify(spots)); } catch (e) {} drawSpots(); }
   function spotIdx(s) { for (var i = 0; i < spots.length; i++) if (spots[i].name === s.name && dist(spots[i].p, s.p) < 30) return i; return -1; }
   function drawSpots() {
