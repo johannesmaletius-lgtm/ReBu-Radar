@@ -12,7 +12,7 @@ Es gibt keine GPS-Daten der Busse. Die App lädt für jede Fahrt den kompletten 
 (mit sanftem Anfahren und Abbremsen). Echtzeit wird alle 20 s (verfolgter Bus) bzw. 30–60 s (alle Busse) aufgefrischt.
 
 ## Technik
-Reines HTML/JS ohne Build. Karte: MapLibre GL (lokal in `vendor/`), Kacheln CARTO Dark Matter (graustufig).
+Reines HTML/JS ohne Build. Karte: MapLibre GL (lokal in `vendor/`), Vektorkarte von OpenFreeMap mit eigenem graustufigen Stil.
 Daten per JSONP von `bahnland-bayern.de/efa` (wie im Küchen-Dashboard). Läuft über GitHub Pages, als App auf den Home-Bildschirm legbar.
 
 Lokal starten: `python3 -m http.server` im Ordner, dann http://localhost:8000.

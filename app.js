@@ -168,22 +168,52 @@
   }
 
   /* ---------- Karte ---------- */
+  /* Eigener Kartenstil auf OpenFreeMap-Vektordaten: graustufig, ruhig, Straßen hell, Wasser kaum sichtbar */
+  function mapStyle() {
+    var poly = ["match", ["geometry-type"], ["MultiPolygon", "Polygon"], true, false];
+    var lineG = ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false];
+    var w = function (a, b, c) { return ["interpolate", ["exponential", 1.6], ["zoom"], 12, a, 15, b, 18, c]; };
+    var roads = function (classes) { return ["all", lineG, ["match", ["get", "class"], classes, true, false], ["!=", ["get", "brunnel"], "tunnel"]]; };
+    return {
+      version: 8,
+      glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+      sources: { omt: { type: "vector", url: "https://tiles.openfreemap.org/planet", attribution: "© OpenMapTiles © OpenStreetMap · OpenFreeMap · Daten: Bahnland Bayern / RVV" } },
+      layers: [
+        { id: "bg", type: "background", paint: { "background-color": "#0d0d0c" } },
+        { id: "park", type: "fill", source: "omt", "source-layer": "landcover", filter: ["all", poly, ["match", ["get", "class"], ["grass", "wood"], true, false]], paint: { "fill-color": "#121311" } },
+        { id: "park2", type: "fill", source: "omt", "source-layer": "landuse", filter: ["all", poly, ["match", ["get", "class"], ["park", "cemetery", "pitch"], true, false]], paint: { "fill-color": "#121311" } },
+        { id: "water", type: "fill", source: "omt", "source-layer": "water", filter: ["all", poly, ["!=", ["get", "brunnel"], "tunnel"]], paint: { "fill-color": "#1b1c1a" } },
+        { id: "waterway", type: "line", source: "omt", "source-layer": "waterway", filter: lineG, paint: { "line-color": "#1b1c1a", "line-width": 1.2 } },
+        { id: "building", type: "fill", source: "omt", "source-layer": "building", minzoom: 14, filter: poly,
+          paint: { "fill-color": "#151514", "fill-outline-color": "#1f1f1d", "fill-opacity": ["interpolate", ["linear"], ["zoom"], 14, 0, 15, 1] } },
+        { id: "path", type: "line", source: "omt", "source-layer": "transportation", minzoom: 15, filter: roads(["path"]),
+          paint: { "line-color": "#262624", "line-width": 0.8, "line-dasharray": [2, 2] } },
+        { id: "rail", type: "line", source: "omt", "source-layer": "transportation", filter: roads(["rail", "transit"]),
+          paint: { "line-color": "#3a3936", "line-width": 1, "line-dasharray": [3, 3] } },
+        { id: "minor", type: "line", source: "omt", "source-layer": "transportation", filter: roads(["minor", "service"]),
+          layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#2c2c2a", "line-width": w(0.4, 2.2, 9) } },
+        { id: "major", type: "line", source: "omt", "source-layer": "transportation", filter: roads(["primary", "secondary", "tertiary", "trunk"]),
+          layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#454441", "line-width": w(0.9, 3.6, 14) } },
+        { id: "motorway", type: "line", source: "omt", "source-layer": "transportation", filter: roads(["motorway"]),
+          layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#55534f", "line-width": w(1.2, 4, 14) } },
+        { id: "bridge", type: "line", source: "omt", "source-layer": "transportation", filter: ["all", lineG, ["==", ["get", "brunnel"], "bridge"], ["match", ["get", "class"], ["primary", "secondary", "tertiary", "minor", "path", "service"], true, false]],
+          layout: { "line-cap": "butt" }, paint: { "line-color": "#4d4c48", "line-width": w(0.8, 3, 10) } },
+        { id: "water-name", type: "symbol", source: "omt", "source-layer": "water_name", filter: lineG,
+          layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-size": 11, "symbol-placement": "line", "text-letter-spacing": 0.4 },
+          paint: { "text-color": "#5d5c57" } },
+        { id: "street-name", type: "symbol", source: "omt", "source-layer": "transportation_name", minzoom: 15, filter: lineG,
+          layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-size": ["interpolate", ["linear"], ["zoom"], 15, 9, 18, 12], "symbol-placement": "line" },
+          paint: { "text-color": "#77756f", "text-halo-color": "#0d0d0c", "text-halo-width": 1.4 } },
+        { id: "suburb", type: "symbol", source: "omt", "source-layer": "place", maxzoom: 15.5, filter: ["match", ["get", "class"], ["suburb", "quarter", "neighbourhood"], true, false],
+          layout: { "text-field": ["upcase", ["get", "name"]], "text-font": ["Noto Sans Regular"], "text-size": 10, "text-letter-spacing": 0.25 },
+          paint: { "text-color": "#6a6964", "text-halo-color": "#0d0d0c", "text-halo-width": 1 } }
+      ]
+    };
+  }
+
   var map = new maplibregl.Map({
     container: "map",
-    style: {
-      version: 8,
-      sources: {
-        base: {
-          type: "raster", tileSize: 256, maxzoom: 19,
-          tiles: ["a", "b", "c", "d"].map(function (s) { return "https://" + s + ".basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png"; }),
-          attribution: "© OpenStreetMap · © CARTO · Daten: Bahnland Bayern / RVV"
-        }
-      },
-      layers: [
-        { id: "bg", type: "background", paint: { "background-color": "#0b0b0a" } },
-        { id: "base", type: "raster", source: "base", paint: { "raster-saturation": -1, "raster-contrast": 0.12, "raster-brightness-max": 0.92, "raster-opacity": 0.95 } }
-      ]
-    },
+    style: mapStyle(),
     bounds: BOUNDS, maxBounds: [[BOUNDS[0][0] - 0.02, BOUNDS[0][1] - 0.012], [BOUNDS[1][0] + 0.02, BOUNDS[1][1] + 0.012]],
     minZoom: 12.5, maxZoom: 18.5, attributionControl: { compact: false }, pitchWithRotate: false, dragRotate: false
   });
