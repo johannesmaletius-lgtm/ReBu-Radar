@@ -220,6 +220,14 @@
   map.touchZoomRotate.disableRotation();
 
   var mapReady = new Promise(function (res) { map.on("load", res); });
+  /* Busgröße folgt dem Zoom (12 m Bus, leicht übertrieben, damit man ihn gut sieht) */
+  function busSize() {
+    var mpp = 40075016 * Math.cos(map.getCenter().lat * Math.PI / 180) / (512 * Math.pow(2, map.getZoom()));
+    var L = Math.max(46, Math.min(140, 12 / mpp * 3.2));
+    document.documentElement.style.setProperty("--busL", L.toFixed(1) + "px");
+    
+  }
+  map.on("zoom", busSize); map.on("load", busSize);
   mapReady.then(function () {
     map.addSource("route", { type: "geojson", data: fc([]) });
     map.addSource("routeDone", { type: "geojson", data: fc([]) });
@@ -312,7 +320,26 @@
     if (o.stopId) return [{ id: o.stopId, name: o.name, dist: 0 }];
     return window.STOPS.map(function (s) { return { id: "de:09362:" + s[0], name: s[1], dist: dist(p, [s[2], s[3]]) }; })
       .sort(function (a, b) { return a.dist - b.dist; })
-      .filter(function (s, i) { return i < 2 || s.dist < 450; }).slice(0, 4);
+      .filter(function (s, i) { return i < 3 || s.dist < 600; }).slice(0, 5);
+  }
+
+  var nearState = "wait";          // wait | load | ok | err
+  function fetchStop(s, retry) {
+    return limited(function () {
+      return efa("XML_DM_REQUEST", { type_dm: "stop", name_dm: s.id, mode: "direct", useRealtime: 1, limit: 30, useProxFootSearch: 0 });
+    }).then(function (d) {
+      var out = [];
+      (d && d.stopEvents || []).forEach(function (e) {
+        try {
+          var t = e.transportation;
+          if (!t || !t.product || !BUS_CLASSES[t.product.class] || !e.departureTimePlanned) return;
+          out.push(depFromEvent(e, s));
+        } catch (err) { /* einzelnen kaputten Eintrag überspringen */ }
+      });
+      return { ok: true, list: out };
+    }).catch(function () {
+      return retry ? fetchStop(s, false) : { ok: false, list: [] };
+    });
   }
 
   function loadNear() {
@@ -320,17 +347,11 @@
     var o = origin; if (!o) return;
     var st = nearbyStops(o);
     $("nearSub").textContent = (o.note ? o.note + " · " : "") + "ab " + (o.stopId ? o.name : st.map(function (s) { return s.name; }).join(", "));
-    if (!nearList.length) $("deps").innerHTML = '<li class="empty">Lade Abfahrten …</li>';
-    Promise.all(st.map(function (s) {
-      return limited(function () {
-        return efa("XML_DM_REQUEST", { type_dm: "stop", name_dm: s.id, mode: "direct", useRealtime: 1, limit: 30, useProxFootSearch: 0 });
-      }).then(function (d) {
-        return (d.stopEvents || []).filter(function (e) { return e.transportation && BUS_CLASSES[e.transportation.product.class]; })
-          .map(function (e) { return depFromEvent(e, s); });
-      }).catch(function () { return []; });
-    })).then(function (lists) {
+    if (!nearList.length) { nearState = "load"; renderNear(); }
+    Promise.all(st.map(function (s) { return fetchStop(s, true); })).then(function (res) {
       if (o !== origin) return;
-      var all = [].concat.apply([], lists), seen = {}, perDir = {};
+      var okCount = res.filter(function (r) { return r.ok; }).length;
+      var all = [].concat.apply([], res.map(function (r) { return r.list; })), seen = {}, perDir = {};
       var now = Date.now();
       all = all.filter(function (x) {
         if (x.real < now - 20000 || seen[x.key]) return false;
@@ -338,7 +359,9 @@
       }).sort(function (a, b) { return a.real - b.real; });
       // pro Linie und Ziel höchstens 2
       all = all.filter(function (x) { var k = x.line + x.dest; perDir[k] = (perDir[k] || 0) + 1; return perDir[k] <= 2; });
+      if (okCount === 0) { nearState = "err"; if (!nearList.length) renderNear(); nearTimer = setTimeout(loadNear, 10000); return; }
       nearList = all.slice(0, 14);
+      nearState = "ok";
       renderNear();
       nearTimer = setTimeout(loadNear, 30000);
     });
@@ -360,7 +383,11 @@
   }
 
   function renderNear() {
-    if (!nearList.length) { $("deps").innerHTML = '<li class="empty">Gerade keine Busabfahrten.</li>'; return; }
+    if (!nearList.length) {
+      $("deps").innerHTML = '<li class="empty">' + (nearState === "wait" ? "Warte auf deinen Standort …" : nearState === "load" ? "Lade Abfahrten …" :
+        nearState === "err" ? "RVV-Daten gerade nicht erreichbar – neuer Versuch läuft …" : "Gerade keine Busabfahrten.") + "</li>";
+      return;
+    }
     var now = Date.now();
     $("deps").innerHTML = nearList.map(function (x, i) {
       var left = x.real - now, late = Math.round((x.real - x.plan) / 60000);
@@ -543,7 +570,7 @@
     var m = markers[tr.key];
     if (!m) {
       var el = document.createElement("div"); el.className = "bus";
-      el.innerHTML = '<span class="dir"></span><span class="pill">' + esc(tr.line) + "</span>";
+      el.innerHTML = '<span class="dir"><svg class="bt" viewBox="0 0 64 240"><use href="#busTop"/></svg></span><span class="pill">' + esc(tr.line) + "</span>";
       el.onclick = function (ev) {
         ev.stopPropagation();
         var s0 = tr.stops, pos = locate(tr, Date.now());
