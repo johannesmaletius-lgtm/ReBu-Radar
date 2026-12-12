@@ -1,6 +1,6 @@
 {
-  "name": "Busradar Regensburg",
-  "short_name": "Busradar",
+  "name": "ReBu Radar",
+  "short_name": "ReBu Radar",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#0b0b0a",

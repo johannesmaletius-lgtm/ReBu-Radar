@@ -1,4 +1,4 @@
-# Busradar
+# ReBu Radar
 
 ## Datenschutz (öffentliches Repository)
 - Keine privaten Adressen, Wohnorte, Namen oder persönlichen Haltestellen in Code, Doku oder Commit-Nachrichten.

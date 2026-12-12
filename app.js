@@ -1,4 +1,4 @@
-/* Busradar Regensburg – Live-Ansicht der RVV-Busse.
+/* ReBu Radar – Live-Ansicht der RVV-Busse.
    Daten: Bahnland Bayern EFA (rapidJSON, per JSONP). Es gibt keine GPS-Daten der Busse:
    Die Position wird aus den (Echtzeit-)Zeiten an den Haltestellen und dem Linienverlauf berechnet. */
 (function () {

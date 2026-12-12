@@ -1,4 +1,4 @@
-# Busradar Regensburg
+# ReBu Radar
 
 Live-Karte der RVV-Busse zwischen Uniklinikum und Stadtamhof (ca. ±2 km seitlich).
 
