@@ -229,9 +229,11 @@
 
   var mapReady = new Promise(function (res) { map.on("load", res); });
   /* Busgröße folgt dem Zoom (12 m Bus, leicht übertrieben, damit man ihn gut sieht) */
+  var curL = 40;
   function busSize() {
     var mpp = 40075016 * Math.cos(map.getCenter().lat * Math.PI / 180) / (512 * Math.pow(2, map.getZoom()));
     var L = Math.max(30, Math.min(64, 12 / mpp * 1.7));
+    curL = L;
     document.documentElement.style.setProperty("--busL", L.toFixed(1) + "px");
     
   }
@@ -593,7 +595,7 @@
     var m = markers[tr.key];
     if (!m) {
       var el = document.createElement("div"); el.className = "bus";
-      el.innerHTML = '<span class="dir"><svg class="bt" viewBox="0 0 64 240"><use href="#busTop"/></svg></span><span class="pill' + (String(tr.line).length > 2 ? " long" : "") + '">' + esc(tr.line) + "</span>";
+      el.innerHTML = '<span class="lead"></span><span class="dir"><svg class="bt" viewBox="0 0 64 240"><use href="#busTop"/></svg></span><span class="pill' + (String(tr.line).length > 2 ? " long" : "") + '">' + esc(tr.line) + "</span>";
       el.onclick = function (ev) {
         ev.stopPropagation();
         var s0 = tr.stops, pos = locate(tr, Date.now());
@@ -607,13 +609,13 @@
         startTrack({ key: tr.key, line: tr.line, lineId: tr.lineId, tripCode: tr.tripCode, dest: tr.dest, stopId: st.id, stopName: st.name, stopP: st.p,
           plan: st.plan, real: st.t, refDT: tr.refDT, walk: me ? dist(st.p, [me.lon, me.lat]) : 0 });
       };
-      m = markers[tr.key] = { mk: new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([0, 0]).addTo(map), el: el, dir: el.firstChild, cls: "" };
+      m = markers[tr.key] = { mk: new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([0, 0]).addTo(map), el: el, lead: el.firstChild, dir: el.children[1], cls: "" };
     }
     return m;
   }
 
   function drawBuses(now) {
-    var vis = [], want = {};
+    var vis = [], want = {}, placed = [];
     var sel = follow && follow.trip;
     Object.keys(trips).forEach(function (k) {
       var tr = trips[k];
@@ -633,9 +635,52 @@
       m.dir.style.transform = "rotate(" + pos.b + "deg)";
       var cls = "bus" + (pos.state === "wait" ? " wait" : "") + (isSel ? " sel" : "");
       if (cls !== m.cls) { m.el.className = cls; m.cls = cls; }
+      placed.push({ m: m, p: pos.p, fixed: isSel });
     });
+    declutter(placed);
     Object.keys(markers).forEach(function (k) { if (!want[k]) { markers[k].mk.remove(); delete markers[k]; } });
     if (mode === "all") renderLines(vis);
+  }
+
+  /* Busse, die sich auf dem Bildschirm überlappen (z. B. am Hauptbahnhof), sanft auseinanderschieben.
+     Eine feine Linie zeigt dann zur echten Position. */
+  var GOLD = 2.39996;
+  function declutter(list) {
+    var n = list.length; if (!n) return;
+    var L = curL;
+    var D = Math.max(24, L * 0.62), MAXO = D * 2.6;
+    var pts = list.map(function (o) { var q = map.project(o.p); return [q.x, q.y]; });
+    var t = list.map(function () { return [0, 0]; });
+    for (var it = 0; it < 14; it++) {
+      var moved = false;
+      for (var i = 0; i < n; i++) for (var j = i + 1; j < n; j++) {
+        var dx = (pts[i][0] + t[i][0]) - (pts[j][0] + t[j][0]), dy = (pts[i][1] + t[i][1]) - (pts[j][1] + t[j][1]);
+        if (Math.abs(dx) >= D || Math.abs(dy) >= D) continue;
+        var d = Math.sqrt(dx * dx + dy * dy);
+        if (d >= D) continue;
+        if (d < 0.5) { var ang = (i + j) * GOLD; dx = Math.cos(ang); dy = Math.sin(ang); d = 1; }
+        var push = (D - d) / d, wi = list[i].fixed ? 0 : list[j].fixed ? 1 : 0.5, wj = 1 - wi;
+        t[i][0] += dx * push * wi; t[i][1] += dy * push * wi;
+        t[j][0] -= dx * push * wj; t[j][1] -= dy * push * wj;
+        moved = true;
+      }
+      if (!moved) break;
+    }
+    list.forEach(function (o, i) {
+      var m = o.m, tx = t[i][0], ty = t[i][1], r = Math.sqrt(tx * tx + ty * ty);
+      if (r > MAXO) { tx *= MAXO / r; ty *= MAXO / r; }
+      var ox = m.ox || 0, oy = m.oy || 0;
+      ox += (tx - ox) * 0.18; oy += (ty - oy) * 0.18;           // weich nachziehen, kein Zittern
+      if (Math.abs(ox) < 0.3 && Math.abs(oy) < 0.3) { ox = 0; oy = 0; }
+      m.ox = ox; m.oy = oy;
+      m.mk.setOffset([ox, oy]);
+      var len = Math.sqrt(ox * ox + oy * oy);
+      if (len > 6) {
+        m.lead.style.display = "block";
+        m.lead.style.width = len.toFixed(1) + "px";
+        m.lead.style.transform = "rotate(" + (Math.atan2(-oy, -ox) * 180 / Math.PI).toFixed(1) + "deg)";
+      } else m.lead.style.display = "none";
+    });
   }
 
   /* ---------- Modus ---------- */
