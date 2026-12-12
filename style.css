@@ -365,3 +365,11 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .search { background: linear-gradient(180deg, rgba(255,255,255,.2), rgba(255,255,255,.07)), rgba(30,30,28,.35);
   backdrop-filter: blur(18px) saturate(1.8) brightness(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.8) brightness(1.2);
   border-color: rgba(255,255,255,.26); }
+
+/* Liste unter dem Glasmenü ausblenden (weich auslaufen) */
+@media (max-width: 899px) {
+  .sheet {
+    -webkit-mask-image: linear-gradient(to top, transparent 0, transparent calc(var(--tabh) + var(--tabb) + 6px), #000 calc(var(--tabh) + var(--tabb) + 34px));
+            mask-image: linear-gradient(to top, transparent 0, transparent calc(var(--tabh) + var(--tabb) + 6px), #000 calc(var(--tabh) + var(--tabb) + 34px));
+  }
+}
