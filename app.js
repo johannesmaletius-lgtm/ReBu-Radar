@@ -821,6 +821,7 @@
     $("picker").classList.remove("hidden");
   }
   $("btnLines").onclick = openPicker;
+  $("btnCopy").onclick = function () { $("copy").classList.toggle("open"); };
   $("picker").addEventListener("click", function (e) { if (e.target === this && favs !== null) this.classList.add("hidden"); });
   if (favs === null) openPicker();
 

@@ -294,3 +294,13 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .credits { margin: 18px 0 0; font-size: 9px; line-height: 1.7; color: var(--mute); text-align: center; }
 .credits a { color: var(--mute); text-decoration: underline; text-underline-offset: 2px; }
 .pbox { max-height: 92vh; overflow-y: auto; overscroll-behavior: contain; }
+
+/* kleines © in der Kartenecke, Tippen zeigt die Quellen */
+.copy { position: fixed; z-index: 5; left: 12px; bottom: calc(var(--sheet-h) + 10px); display: flex; align-items: center; gap: 6px; max-width: calc(100% - 90px);
+  transition: bottom .42s cubic-bezier(.2,.9,.25,1); }
+.copy button { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; line-height: 1;
+  color: var(--mute); background: var(--glass); border: 1px solid var(--faint); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); cursor: pointer; }
+.copy span { display: none; font-size: 8.5px; line-height: 1.5; color: var(--mute); padding: 4px 8px; border-radius: 8px; background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.copy.open span { display: block; }
+.copy a { color: var(--mute); }
+@media (min-width: 900px) { .copy { left: auto; right: 80px; bottom: 16px; } }
