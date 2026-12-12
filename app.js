@@ -754,7 +754,7 @@
       var dy = y - y0;
       if (drag === null) {
         if (Math.abs(dy) < 6) return;
-        drag = sh._handle || (dy > 0 && sh.scrollTop <= 0) || (dy < 0 && sheetPos !== "full");
+        drag = !swipeLock && (sh._handle || (dy > 0 && sh.scrollTop <= 0) || (dy < 0 && sheetPos !== "full"));
         if (!drag) return;
       }
       if (e.cancelable) e.preventDefault();
@@ -884,11 +884,57 @@
   function drawSpots() {
     $("sList").innerHTML = spots.length ? spots.map(function (s, i) {
       var f = from();
-      return '<li data-i="' + i + '"><span class="ico">★</span><div class="d"><b>' + esc(s.name) + '</b><span>' + (dist([f.lon, f.lat], s.p) / 1000).toFixed(1).replace(".", ",") + ' km entfernt</span></div><span class="go">›</span></li>';
+      return '<li class="sw" data-i="' + i + '"><button class="del" data-del="' + i + '">Löschen</button><div class="swc"><span class="ico">★</span><div class="d"><b>' + esc(s.name) + '</b><span>' + (dist([f.lon, f.lat], s.p) / 1000).toFixed(1).replace(".", ",") + ' km entfernt</span></div><span class="chev">›</span></div></li>';
     }).join("") : '<li class="empty">Noch keine Spots. Ziel suchen und „☆ Als Spot merken“ tippen.</li>';
   }
+  function delSpot(i) {
+    var li = $("sList").querySelector('li[data-i="' + i + '"]');
+    function go() { spots.splice(i, 1); saveSpots(); syncSpotBtn(); }
+    if (!li) return go();
+    li.style.height = li.offsetHeight + "px"; li.classList.add("gone");
+    requestAnimationFrame(function () { li.style.height = "0px"; });
+    setTimeout(go, 260);
+  }
+  /* Wischen nach links: „Löschen“ erscheint, ganz durchwischen löscht sofort */
+  var swipeLock = false, swOpen = null;
+  (function () {
+    var L = $("sList"), li = null, c = null, x0 = 0, y0 = 0, base = 0, dx = 0, dir = null, moved = false;
+    function close(el) { if (el) { el.querySelector(".swc").style.transform = ""; el.classList.remove("open"); } }
+    L.addEventListener("pointerdown", function (e) {
+      if (e.target.closest(".del")) return;
+      li = e.target.closest("li.sw"); if (!li) return;
+      if (swOpen && swOpen !== li) { close(swOpen); swOpen = null; }
+      c = li.querySelector(".swc"); x0 = e.clientX; y0 = e.clientY; base = li.classList.contains("open") ? -96 : 0; dx = 0; dir = null; moved = false;
+    });
+    L.addEventListener("pointermove", function (e) {
+      if (!li) return;
+      var mx = e.clientX - x0, my = e.clientY - y0;
+      if (!dir) { if (Math.abs(mx) < 7 && Math.abs(my) < 7) return; dir = Math.abs(mx) > Math.abs(my) ? "h" : "v"; if (dir === "h") swipeLock = true; }
+      if (dir !== "h") return;
+      moved = true;
+      dx = Math.min(0, base + mx);
+      if (dx < -96) dx = -96 + (dx + 96) * 0.6;
+      c.style.transition = "none"; c.style.transform = "translateX(" + dx + "px)";
+      li.classList.toggle("far", dx < -li.offsetWidth * 0.55);
+    });
+    function end() {
+      if (!li) return;
+      var el = li, w = el.offsetWidth; li = null; swipeLock = false;
+      if (!moved) return;
+      el._swiped = true; setTimeout(function () { el._swiped = false; }, 50);
+      c.style.transition = "";
+      if (dx < -w * 0.55) { c.style.transform = "translateX(-" + w + "px)"; delSpot(+el.getAttribute("data-i")); swOpen = null; }
+      else if (dx < -48) { c.style.transform = "translateX(-96px)"; el.classList.add("open"); swOpen = el; }
+      else { close(el); if (swOpen === el) swOpen = null; }
+      el.classList.remove("far");
+    }
+    L.addEventListener("pointerup", end); L.addEventListener("pointercancel", end);
+  })();
   $("sList").onclick = function (e) {
+    var d = e.target.closest("[data-del]"); if (d) { delSpot(+d.getAttribute("data-del")); return; }
     var li = e.target.closest("li[data-i]"); if (!li) return;
+    if (li._swiped) return;
+    if (li.classList.contains("open")) { li.querySelector(".swc").style.transform = ""; li.classList.remove("open"); swOpen = null; return; }
     var s = spots[+li.getAttribute("data-i")]; if (!s) return;
     showDest({ name: s.name, p: s.p, stopId: s.stopId });
   };
@@ -907,8 +953,8 @@
   }
   function drawRecent() {
     $("rList").innerHTML = recent.length ? recent.map(function (r, i) {
-      if (r.type === "ride") return '<li data-i="' + i + '"><span class="badge sm">' + esc(r.line) + '</span><div class="d"><b>' + esc(r.dest) + '</b><span>ab ' + esc(r.stopName) + " · " + ago(r.t) + '</span></div><span class="go">›</span></li>';
-      return '<li data-i="' + i + '"><span class="ico">◎</span><div class="d"><b>' + esc(r.name) + '</b><span>Ziel · ' + ago(r.t) + '</span></div><span class="go">›</span></li>';
+      if (r.type === "ride") return '<li data-i="' + i + '"><span class="badge sm">' + esc(r.line) + '</span><div class="d"><b>' + esc(r.dest) + '</b><span>ab ' + esc(r.stopName) + " · " + ago(r.t) + '</span></div><span class="chev">›</span></li>';
+      return '<li data-i="' + i + '"><span class="ico">◎</span><div class="d"><b>' + esc(r.name) + '</b><span>Ziel · ' + ago(r.t) + '</span></div><span class="chev">›</span></li>';
     }).join("") : '<li class="empty">Noch nichts. Deine Ziele und Fahrten erscheinen hier.</li>';
   }
   $("rList").onclick = function (e) {

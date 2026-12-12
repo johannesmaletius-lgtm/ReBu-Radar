@@ -342,7 +342,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 /* Listen Zuletzt / Spots */
 .deps.lst li { grid-template-columns: auto 1fr auto; }
 .deps.lst .ico { width: 36px; height: 26px; display: grid; place-items: center; color: var(--lime); font-size: 15px; }
-.deps.lst .go { color: var(--mute); font-size: 20px; }
+.deps.lst .chev { color: var(--mute); font-size: 20px; }
 .deps.lst .d b { white-space: normal; }
 .endride { display: block; margin: 22px auto 0; padding: 9px 16px; border-radius: 99px; border: 1px solid var(--faint); background: none; color: var(--mute); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; cursor: pointer; }
 
@@ -373,3 +373,12 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
             mask-image: linear-gradient(to top, transparent 0, transparent calc(var(--tabh) + var(--tabb) + 6px), #000 calc(var(--tabh) + var(--tabb) + 34px));
   }
 }
+
+/* Spots: nach links wischen zum Löschen */
+.deps.lst li.sw { display: block; position: relative; padding: 0; overflow: hidden; touch-action: pan-y; transition: height .25s ease, opacity .25s; }
+.deps.lst li.sw.gone { opacity: 0; border-color: transparent; }
+.sw .swc { position: relative; z-index: 1; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; padding: 12px 0;
+  background: #121210; transition: transform .28s cubic-bezier(.2,.9,.25,1); user-select: none; -webkit-user-select: none; }
+.sw .del { position: absolute; z-index: 0; top: 0; right: 0; bottom: 0; width: 96px; border: 0; border-radius: 0;
+  background: var(--ink); color: #0b0b0a; font: 700 13px "Inter Tight", sans-serif; cursor: pointer; transition: width .2s; }
+.sw.far .del { width: 100%; text-align: right; padding-right: 24px; }
